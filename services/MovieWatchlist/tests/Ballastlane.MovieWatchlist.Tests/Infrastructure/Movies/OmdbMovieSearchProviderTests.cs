@@ -1,0 +1,247 @@
+using System.Net;
+using System.Text;
+using Ballastlane.MovieWatchlist.Application.Ports.Movies;
+using Ballastlane.MovieWatchlist.Infrastructure;
+using Ballastlane.MovieWatchlist.Infrastructure.Movies;
+using Ballastlane.MovieWatchlist.Tests.TestSupport;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Ballastlane.MovieWatchlist.Tests.Infrastructure.Movies;
+
+public sealed class OmdbMovieSearchProviderTests
+{
+    private static OmdbMovieSearchProvider CreateProvider(
+        HttpMessageHandler handler,
+        string? apiKey = "test-key",
+        TimeSpan? timeout = null)
+    {
+        var client = new HttpClient(handler) { BaseAddress = new Uri("https://www.omdbapi.com/"), Timeout = Timeout.InfiniteTimeSpan };
+        return new OmdbMovieSearchProvider(client, new OmdbSettings(apiKey, timeout), NullLogger<OmdbMovieSearchProvider>.Instance);
+    }
+
+    private static HttpResponseMessage JsonResponse(string json, HttpStatusCode status = HttpStatusCode.OK) =>
+        new(status) { Content = new StringContent(json, Encoding.UTF8, "application/json") };
+
+    [Fact]
+    public async Task Encodes_query_sends_movie_filter_and_page_and_maps_matches_only()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("""
+            {
+              "Response": "True",
+              "totalResults": "42",
+              "Search": [
+                { "Title": "  Fast & Furious  ", "Year": "2009", "imdbID": "tt1013752", "Type": "movie", "Poster": "https://example.com/a.jpg" },
+                { "Title": "2 Fast 2 Furious", "Year": "2003", "imdbID": "tt0322259", "Type": "movie", "Poster": "N/A" }
+              ]
+            }
+            """)));
+        var provider = CreateProvider(handler, apiKey: "k+1/2=3&4");
+
+        var result = await provider.SearchAsync("Fast & Furious? 100%", 3, default);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(42, result.TotalResults);
+        Assert.Equal(
+            [new MovieSearchItem("Fast & Furious", "tt1013752"), new MovieSearchItem("2 Fast 2 Furious", "tt0322259")],
+            result.Items);
+
+        var request = Assert.Single(handler.Requests);
+        Assert.Equal(HttpMethod.Get, request.Method);
+        Assert.Equal("https", request.RequestUri!.Scheme);
+        Assert.Equal("www.omdbapi.com", request.RequestUri.Host);
+        Assert.Contains("apikey=k%2B1%2F2%3D3%264", request.RequestUri.Query);
+        Assert.Contains("s=Fast%20%26%20Furious%3F%20100%25", request.RequestUri.Query);
+        Assert.Contains("type=movie", request.RequestUri.Query);
+        Assert.Contains("page=3", request.RequestUri.Query);
+    }
+
+    [Theory]
+    [InlineData("Movie not found!")]
+    [InlineData("movie not found")]
+    public async Task Explicit_not_found_maps_to_empty_success_result(string message)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse($$"""{"Response":"False","Error":"{{message}}"}""")));
+        var provider = CreateProvider(handler);
+
+        var result = await provider.SearchAsync("NoSuchMovie", 1, default);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(0, result.TotalResults);
+        Assert.Empty(result.Items!);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Missing_api_key_returns_service_unavailable_without_sending_request(string? apiKey)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => throw new InvalidOperationException("Must not send request."));
+        var provider = CreateProvider(handler, apiKey: apiKey);
+
+        var result = await provider.SearchAsync("Matrix", 1, default);
+
+        Assert.Equal(MovieSearchFailure.ServiceUnavailable, result.Failure);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}")]
+    [InlineData(HttpStatusCode.Unauthorized, """{"Response":"False","Error":"Invalid API key!"}""")]
+    [InlineData(HttpStatusCode.Forbidden, """{"Response":"False","Error":"Access denied"}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"False","Error":"Invalid API key!"}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"False","Error":"No API key provided."}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"False","Error":"Request limit reached!"}""")]
+    public async Task Credential_quota_and_429_errors_map_to_service_unavailable(HttpStatusCode status, string body)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(body, status)));
+        var provider = CreateProvider(handler);
+
+        var result = await provider.SearchAsync("Matrix", 1, default);
+
+        Assert.Equal(MovieSearchFailure.ServiceUnavailable, result.Failure);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "server error")]
+    [InlineData(HttpStatusCode.BadGateway, "bad gateway")]
+    [InlineData(HttpStatusCode.ServiceUnavailable, "down")]
+    [InlineData(HttpStatusCode.NotFound, "not found")]
+    [InlineData(HttpStatusCode.OK, "{broken json")]
+    [InlineData(HttpStatusCode.OK, "[]")]
+    [InlineData(HttpStatusCode.OK, "{}")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"Maybe"}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"False"}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"False","Error":"Too many results."}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"False","Error":"Something broke."}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"True","Search":[]}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"True","totalResults":"-1","Search":[]}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"True","totalResults":"abc","Search":[]}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"True","totalResults":"1"}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"True","totalResults":"2","Search":[{"Title":"Good","imdbID":"tt1234567"},{"Title":"   ","imdbID":"tt7654321"}]}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"True","totalResults":"2","Search":[{"Title":"Good","imdbID":"tt1234567"},{"Title":"Bad ID","imdbID":"TT7654321"}]}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"True","totalResults":"1","Search":[{"Title":"Missing ID"}]}""")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"True","totalResults":"1","Search":[{"imdbID":"tt1234567"}]}""")]
+    public async Task Invalid_payloads_invalid_metadata_unknown_errors_and_http_failures_map_to_bad_gateway(HttpStatusCode status, string body)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(body, status)));
+        var provider = CreateProvider(handler);
+
+        var result = await provider.SearchAsync("Matrix", 1, default);
+
+        Assert.Equal(MovieSearchFailure.BadGateway, result.Failure);
+        Assert.Null(result.Items);
+    }
+
+    [Fact]
+    public async Task Overlong_upstream_title_fails_with_bad_gateway_not_partial_success()
+    {
+        var overlong = new string('A', 201);
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse($$"""
+            {
+              "Response": "True",
+              "totalResults": "2",
+              "Search": [
+                { "Title": "Valid", "imdbID": "tt1234567" },
+                { "Title": "{{overlong}}", "imdbID": "tt7654321" }
+              ]
+            }
+            """)));
+        var provider = CreateProvider(handler);
+
+        var result = await provider.SearchAsync("Valid", 1, default);
+
+        Assert.Equal(MovieSearchFailure.BadGateway, result.Failure);
+        Assert.Null(result.Items);
+    }
+
+    [Fact]
+    public async Task Network_exception_maps_to_bad_gateway()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => throw new HttpRequestException("Network failure"));
+        var provider = CreateProvider(handler);
+
+        var result = await provider.SearchAsync("Matrix", 1, default);
+
+        Assert.Equal(MovieSearchFailure.BadGateway, result.Failure);
+    }
+
+    [Fact]
+    public async Task Upstream_timeout_maps_to_timeout_without_waiting_ten_seconds()
+    {
+        var handler = new StubHttpMessageHandler(async (_, ct) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            return JsonResponse("{}");
+        });
+        var provider = CreateProvider(handler, timeout: TimeSpan.FromMilliseconds(50));
+
+        var result = await provider.SearchAsync("Matrix", 1, default);
+
+        Assert.Equal(MovieSearchFailure.Timeout, result.Failure);
+    }
+
+    [Fact]
+    public async Task Client_cancellation_propagates_and_is_not_mapped_to_timeout()
+    {
+        var handler = new StubHttpMessageHandler(async (_, ct) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            return JsonResponse("{}");
+        });
+        var provider = CreateProvider(handler, timeout: TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(30));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.SearchAsync("Matrix", 1, cts.Token));
+    }
+
+    [Fact]
+    public async Task Logs_never_expose_api_key_or_credential_bearing_url()
+    {
+        const string sentinelKey = "SENTINEL-OMDB-SECRET-KEY-99999";
+        var dbPath = Path.Combine(Path.GetTempPath(), $"watchlist-omdb-log-{Guid.NewGuid():N}.db");
+        var loggerProvider = new CapturingLoggerProvider();
+        var stubHandler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.Query.Contains("fail"))
+                throw new HttpRequestException($"Failed calling {req.RequestUri}");
+            if (req.RequestUri.Query.Contains("err"))
+                return Task.FromResult(JsonResponse("server error", HttpStatusCode.InternalServerError));
+            return Task.FromResult(JsonResponse("""{"Response":"True","totalResults":"1","Search":[{"Title":"Matrix","imdbID":"tt0133093"}]}"""));
+        });
+
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ConnectionStrings:AppDb"] = $"Data Source={dbPath};Pooling=False",
+                ["Omdb:ApiKey"] = sentinelKey
+            })
+            .Build();
+
+        var services = new ServiceCollection();
+        services.AddLogging(logging =>
+        {
+            logging.SetMinimumLevel(LogLevel.Trace);
+            logging.AddProvider(loggerProvider);
+        });
+        services.AddInfrastructure(config);
+        services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => stubHandler));
+
+        await using var sp = services.BuildServiceProvider();
+        var provider = sp.GetRequiredService<IMovieSearchProvider>();
+
+        Assert.Null((await provider.SearchAsync("Matrix", 1, default)).Failure);
+        Assert.Equal(MovieSearchFailure.BadGateway, (await provider.SearchAsync("fail", 1, default)).Failure);
+        Assert.Equal(MovieSearchFailure.BadGateway, (await provider.SearchAsync("err", 1, default)).Failure);
+
+        foreach (var entry in loggerProvider.Entries)
+        {
+            Assert.DoesNotContain(sentinelKey, entry, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("apikey=", entry, StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("omdbapi.com/?", entry, StringComparison.OrdinalIgnoreCase);
+        }
+    }
+}

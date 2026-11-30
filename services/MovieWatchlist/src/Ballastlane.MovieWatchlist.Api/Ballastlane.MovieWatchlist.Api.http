@@ -1,0 +1,62 @@
+# Start AuthApi (port 5268) and MovieWatchlistApi (port 5269) with the same JWT settings (see README.md).
+# Run login in Ballastlane.Auth.Api.http first to populate Rider's global {{authAccessToken}}, or replace @accessToken below.
+@baseUrl = http://localhost:5269
+@accessToken = {{authAccessToken}}
+
+### 1. Search movies via OMDb (200 with Omdb__ApiKey configured; 503 if Omdb__ApiKey is absent)
+GET {{baseUrl}}/api/movies/search?title=Inception&page=1
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 2. Add a movie manually (201; works without OMDb; saves watchlistEntryId)
+POST {{baseUrl}}/api/watchlist
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "My Indie Documentary"
+}
+
+> {%
+    client.global.clear("watchlistEntryId");
+    client.assert(response.status === 201, "Expected 201 Created when adding a manual watchlist entry.");
+    client.global.set("watchlistEntryId", response.body.id);
+%}
+
+### 3. Add a movie imported from OMDb search (201; 409 if the same IMDb ID already exists for this user)
+POST {{baseUrl}}/api/watchlist
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Inception",
+  "imdbId": "tt1375666"
+}
+
+> {%
+    if (response.status === 201) {
+        client.global.set("watchlistEntryId", response.body.id);
+    }
+%}
+
+### 4. List the authenticated user's watchlist (200)
+GET {{baseUrl}}/api/watchlist
+Authorization: Bearer {{accessToken}}
+Accept: application/json
+
+### 5. Update the captured watchlist entry (200; requires both title and status: planned or watched)
+PUT {{baseUrl}}/api/watchlist/{{watchlistEntryId}}
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+Accept: application/json
+
+{
+  "title": "Inception (Rewatch)",
+  "status": "watched"
+}
+
+### 6. Delete the captured watchlist entry (204 empty body; 404 if repeated)
+DELETE {{baseUrl}}/api/watchlist/{{watchlistEntryId}}
+Authorization: Bearer {{accessToken}}

@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/Auth/" />
+  <Folder Name="/Auth/src/">
+    <Project Path="Auth/src/Ballastlane.Auth.Api/Ballastlane.Auth.Api.csproj" />
+    <Project Path="Auth/src/Ballastlane.Auth.Application/Ballastlane.Auth.Application.csproj" />
+    <Project Path="Auth/src/Ballastlane.Auth.Domain/Ballastlane.Auth.Domain.csproj" />
+    <Project Path="Auth/src/Ballastlane.Auth.Infrastructure/Ballastlane.Auth.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/Auth/tests/">
+    <Project Path="Auth/tests/Ballastlane.Auth.Tests/Ballastlane.Auth.Tests.csproj" />
+  </Folder>
+  <Folder Name="/MovieWatchlist/" />
+  <Folder Name="/MovieWatchlist/src/">
+    <Project Path="MovieWatchlist/src/Ballastlane.MovieWatchlist.Api/Ballastlane.MovieWatchlist.Api.csproj" />
+    <Project Path="MovieWatchlist/src/Ballastlane.MovieWatchlist.Application/Ballastlane.MovieWatchlist.Application.csproj" />
+    <Project Path="MovieWatchlist/src/Ballastlane.MovieWatchlist.Domain/Ballastlane.MovieWatchlist.Domain.csproj" />
+    <Project Path="MovieWatchlist/src/Ballastlane.MovieWatchlist.Infrastructure/Ballastlane.MovieWatchlist.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/MovieWatchlist/tests/">
+    <Project Path="MovieWatchlist/tests/Ballastlane.MovieWatchlist.Tests/Ballastlane.MovieWatchlist.Tests.csproj" />
+  </Folder>
+</Solution>
