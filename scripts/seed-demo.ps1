@@ -49,11 +49,11 @@ else {
 }
 
 $seedMovies = @(
-    @{ title = "The Matrix"; imdbId = "tt0133093"; status = "watched" },
-    @{ title = "Inception"; imdbId = "tt1375666"; status = "watched" },
-    @{ title = "Interstellar"; imdbId = "tt0816692"; status = "planned" },
-    @{ title = "Arrival"; imdbId = $null; status = "planned" },
-    @{ title = "Spirited Away"; imdbId = $null; status = "watched" }
+    @{ title = "The Matrix"; imdbId = "tt0133093"; year = 1999; director = $null; status = "watched" },
+    @{ title = "Inception"; imdbId = "tt1375666"; year = 2010; director = $null; status = "watched" },
+    @{ title = "Interstellar"; imdbId = "tt0816692"; year = 2014; director = $null; status = "planned" },
+    @{ title = "Arrival"; imdbId = $null; year = 2016; director = "Denis Villeneuve"; status = "planned" },
+    @{ title = "Spirited Away"; imdbId = $null; year = 2001; director = "Hayao Miyazaki"; status = "watched" }
 )
 
 $createdCount = 0
@@ -68,12 +68,11 @@ foreach ($movie in $seedMovies) {
     }
 
     if ($null -eq $match) {
-        $addBody = if ($null -ne $movie.imdbId) {
-            @{ title = $movie.title; imdbId = $movie.imdbId } | ConvertTo-Json -Compress
-        }
-        else {
-            @{ title = $movie.title } | ConvertTo-Json -Compress
-        }
+        $payload = @{ title = $movie.title }
+        if ($null -ne $movie.imdbId) { $payload.imdbId = $movie.imdbId }
+        if ($null -ne $movie.year) { $payload.year = $movie.year }
+        if ($null -ne $movie.director) { $payload.director = $movie.director }
+        $addBody = $payload | ConvertTo-Json -Compress
 
         $match = Invoke-RestMethod -Method Post -Uri "$watchlistBase/api/watchlist" -Headers $headers -ContentType "application/json" -Body $addBody
         $createdCount++
@@ -83,6 +82,8 @@ foreach ($movie in $seedMovies) {
         $updateBody = @{
             title = $match.title
             status = $movie.status
+            year = $match.year
+            director = $match.director
         } | ConvertTo-Json -Compress
 
         Invoke-RestMethod -Method Put -Uri "$watchlistBase/api/watchlist/$($match.id)" -Headers $headers -ContentType "application/json" -Body $updateBody | Out-Null
