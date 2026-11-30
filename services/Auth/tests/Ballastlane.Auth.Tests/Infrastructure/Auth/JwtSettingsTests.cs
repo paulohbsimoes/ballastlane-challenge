@@ -44,6 +44,46 @@ public sealed class JwtSettingsTests
         Assert.Equal("audience", settings.Audience);
         Assert.Equal(key, settings.SigningKey);
         Assert.Equal(key, settings.SecurityKey.Key);
+        Assert.Equal(JwtSettings.DefaultExpirationSeconds, settings.ExpirationSeconds);
+    }
+
+    [Theory]
+    [InlineData("1", 1)]
+    [InlineData("900", 900)]
+    [InlineData("3600", 3600)]
+    [InlineData("86400", 86400)]
+    public void Valid_expiration_seconds_override_default(string rawValue, int expected)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Auth:Jwt:Issuer"] = "issuer",
+            ["Auth:Jwt:Audience"] = "audience",
+            ["Auth:Jwt:SigningKeyBase64"] = Convert.ToBase64String(new byte[32]),
+            ["Auth:Jwt:ExpirationSeconds"] = rawValue
+        }).Build();
+
+        var settings = new JwtSettings(configuration);
+
+        Assert.Equal(expected, settings.ExpirationSeconds);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-60")]
+    [InlineData("86401")]
+    [InlineData("abc")]
+    [InlineData("15.5")]
+    public void Invalid_expiration_seconds_are_rejected(string rawValue)
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Auth:Jwt:Issuer"] = "issuer",
+            ["Auth:Jwt:Audience"] = "audience",
+            ["Auth:Jwt:SigningKeyBase64"] = Convert.ToBase64String(new byte[32]),
+            ["Auth:Jwt:ExpirationSeconds"] = rawValue
+        }).Build();
+
+        Assert.Throws<InvalidOperationException>(() => new JwtSettings(configuration));
     }
 
     [Fact]

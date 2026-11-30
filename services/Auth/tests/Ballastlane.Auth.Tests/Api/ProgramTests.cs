@@ -36,7 +36,7 @@ public sealed class ProgramTests
         using var loginBody = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
         var token = loginBody.RootElement.GetProperty("accessToken").GetString()!;
         Assert.Equal("Bearer", loginBody.RootElement.GetProperty("tokenType").GetString());
-        Assert.Equal(900, loginBody.RootElement.GetProperty("expiresIn").GetInt32());
+        Assert.Equal(3600, loginBody.RootElement.GetProperty("expiresIn").GetInt32());
         var decoded = new JwtSecurityTokenHandler().ReadJwtToken(token);
         Assert.Equal("HS256", decoded.Header.Alg);
         Assert.Equal("test-issuer", decoded.Issuer);
@@ -44,7 +44,7 @@ public sealed class ProgramTests
         Assert.Equal(registered.RootElement.GetProperty("id").GetString(), decoded.Claims.Single(claim => claim.Type == "sub").Value);
         Assert.Equal("person@example.com", decoded.Claims.Single(claim => claim.Type == "email").Value);
         Assert.Contains(decoded.Claims, claim => claim.Type == "iat");
-        Assert.Equal(900, (decoded.ValidTo - decoded.IssuedAt).TotalSeconds);
+        Assert.Equal(3600, (decoded.ValidTo - decoded.IssuedAt).TotalSeconds);
 
         await using (var connection = new SqliteConnection($"Data Source={auth.DatabasePath};Pooling=False"))
         {

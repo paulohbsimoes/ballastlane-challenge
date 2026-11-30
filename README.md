@@ -40,6 +40,8 @@ For local development, set these variables in the AuthApi terminal. Generate a r
 $env:ConnectionStrings__AppDb = "Data Source=$((Get-Location).Path)/ballastlane.db"
 $env:Auth__Jwt__Issuer = "ballastlane"
 $env:Auth__Jwt__Audience = "ballastlane-clients"
+# Optional: access token lifetime in seconds (defaults to 3600 = 1 hour; allowed: 1..86400).
+# $env:Auth__Jwt__ExpirationSeconds = "3600"
 $key = [byte[]]::new(32)
 [System.Security.Cryptography.RandomNumberGenerator]::Fill($key)
 $env:Auth__Jwt__SigningKeyBase64 = [Convert]::ToBase64String($key)
