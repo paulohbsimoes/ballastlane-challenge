@@ -3,12 +3,8 @@ import type { DatabaseSync } from 'node:sqlite';
 import { openDatabase } from '../../../src/crosscut/persistence/database.js';
 import { SqliteUserRepository } from '../../../src/crosscut/persistence/sqlite-user.repository.js';
 import { SqliteTaskRepository } from '../../../src/crosscut/persistence/sqlite-task.repository.js';
-import { seedDemoData } from '../../../src/crosscut/persistence/seed.js';
-import { ScryptPasswordHasher } from '../../../src/crosscut/security/scrypt-password-hasher.js';
-import { SystemClock } from '../../../src/crosscut/system/system-clock.js';
-import { UuidGenerator } from '../../../src/crosscut/system/uuid-generator.js';
 import { ConflictError } from '../../../src/domain/errors.js';
-import { createTaskEntity } from '../../../src/domain/task.js';
+import { applyTaskUpdate, createTaskEntity } from '../../../src/domain/task.js';
 
 describe('SQLite persistence adapters', () => {
   let db: DatabaseSync;
@@ -147,36 +143,41 @@ describe('SQLite persistence adapters', () => {
     expect(paged.items.map((t) => t.id)).toEqual(['t-1']);
   });
 
-  it('seeds Alice and Bob demo data idempotently', async () => {
-    const deps = {
-      userRepository: userRepo,
-      taskRepository: taskRepo,
-      passwordHasher: new ScryptPasswordHasher(),
-      idGenerator: new UuidGenerator(),
-      clock: new SystemClock(),
-    };
-
-    await seedDemoData(deps);
-    await seedDemoData(deps);
-
-    const alice = userRepo.findByEmail('alice@example.com');
-    const bob = userRepo.findByEmail('bob@example.com');
-    expect(alice).not.toBeNull();
-    expect(bob).not.toBeNull();
-
-    const aliceTasks = taskRepo.listForUser({
-      userId: alice!.id,
-      sort: 'created_at_desc',
-      limit: 50,
-      offset: 0,
+  it('updates and deletes owned tasks while rejecting non-owned mutations', () => {
+    userRepo.create({
+      id: 'u-1',
+      name: 'Alice',
+      email: 'alice@example.com',
+      passwordHash: 'h',
+      createdAt: '2026-11-30T10:00:00.000Z',
     });
-    const bobTasks = taskRepo.listForUser({
-      userId: bob!.id,
-      sort: 'created_at_desc',
-      limit: 50,
-      offset: 0,
+    userRepo.create({
+      id: 'u-2',
+      name: 'Bob',
+      email: 'bob@example.com',
+      passwordHash: 'h',
+      createdAt: '2026-11-30T10:00:00.000Z',
     });
-    expect(aliceTasks.total).toBe(3);
-    expect(bobTasks.total).toBe(2);
+
+    const task = createTaskEntity({
+      id: 't-1',
+      userId: 'u-1',
+      title: 'Initial',
+      dueDate: '2026-12-01',
+      nowIso: '2026-11-30T10:00:00.000Z',
+    });
+    taskRepo.create(task);
+
+    const updated = applyTaskUpdate(
+      task,
+      { title: 'Updated', status: 'done', dueDate: null },
+      '2026-11-30T11:00:00.000Z',
+    );
+    expect(taskRepo.updateForUser({ ...updated, userId: 'u-2' })).toBe(false);
+    expect(taskRepo.updateForUser(updated)).toBe(true);
+    expect(taskRepo.findByIdForUser('t-1', 'u-1')).toEqual(updated);
+
+    expect(taskRepo.deleteForUser('t-1', 'u-1')).toBe(true);
+    expect(taskRepo.findByIdForUser('t-1', 'u-1')).toBeNull();
   });
 });

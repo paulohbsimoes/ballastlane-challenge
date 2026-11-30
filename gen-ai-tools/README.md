@@ -13,16 +13,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:3000** in your browser.
-
-### Seeded Demo Accounts (Development)
-
-When `SEED_DEMO_DATA=true` (default in development), two accounts are seeded idempotently on startup:
-
-- **Alice:** `alice@example.com` / `password123` (3 starter tasks)
-- **Bob:** `bob@example.com` / `password123` (2 starter tasks)
-
-Use both accounts to verify task CRUD and per-user ownership isolation.
+Open **http://localhost:3000** in your browser and create an account via **Create Account** (or `POST /api/auth/register`).
 
 ## Scripts
 
@@ -43,7 +34,6 @@ Use both accounts to verify task CRUD and per-user ownership isolation.
 | `DB_PATH` | `./data/tasks.sqlite` | SQLite database file path (or `:memory:`) |
 | `JWT_SECRET` | Dev fallback | Required (min 16 chars, non-default) when `NODE_ENV=production` |
 | `JWT_EXPIRES_IN` | `24h` | JWT expiry duration |
-| `SEED_DEMO_DATA` | `true` (`false` in `test` and `production`) | Idempotently seed demo users & tasks on startup |
 
 ## Architecture
 

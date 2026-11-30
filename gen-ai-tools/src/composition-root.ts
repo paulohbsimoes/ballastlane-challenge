@@ -7,7 +7,6 @@ import { createAuthMiddleware } from './crosscut/http/auth.middleware.js';
 import { createHttpApp, PUBLIC_DIR } from './crosscut/http/create-http-app.js';
 import { apiNotFoundHandler, errorHandler } from './crosscut/http/error-handler.js';
 import { openDatabase } from './crosscut/persistence/database.js';
-import { seedDemoData } from './crosscut/persistence/seed.js';
 import { SqliteTaskRepository } from './crosscut/persistence/sqlite-task.repository.js';
 import { SqliteUserRepository } from './crosscut/persistence/sqlite-user.repository.js';
 import { JwtTokenService } from './crosscut/security/jwt-token-service.js';
@@ -55,16 +54,6 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Compose
     const tokenService = new JwtTokenService(config.jwtSecret, config.jwtExpiresIn);
     const clock = new SystemClock();
     const idGenerator = new UuidGenerator();
-
-    if (config.seedDemoData) {
-      await seedDemoData({
-        userRepository,
-        taskRepository,
-        passwordHasher,
-        idGenerator,
-        clock,
-      });
-    }
 
     // Use cases
     const registerUserUseCase = new RegisterUserUseCase({

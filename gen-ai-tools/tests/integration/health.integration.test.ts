@@ -12,7 +12,7 @@ describe('Health integration', () => {
 
   it('returns 200 ok on GET /api/health and 404 JSON on unknown /api route', async () => {
     composed = await createApp({
-      config: { dbPath: ':memory:', seedDemoData: false, nodeEnv: 'test' },
+      config: { dbPath: ':memory:', nodeEnv: 'test' },
     });
 
     const health = await request(composed.app).get('/api/health');
@@ -32,7 +32,7 @@ describe('Health integration', () => {
 
   it('makes composed.close() idempotent when called multiple times', async () => {
     composed = await createApp({
-      config: { dbPath: ':memory:', seedDemoData: false, nodeEnv: 'test' },
+      config: { dbPath: ':memory:', nodeEnv: 'test' },
     });
 
     expect(() => {

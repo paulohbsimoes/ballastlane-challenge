@@ -7,7 +7,7 @@ describe('Auth API integration', () => {
 
   beforeEach(async () => {
     composed = await createApp({
-      config: { dbPath: ':memory:', seedDemoData: false, nodeEnv: 'test', jwtSecret: 'test-secret-123456' },
+      config: { dbPath: ':memory:', nodeEnv: 'test', jwtSecret: 'test-secret-123456' },
     });
   });
 
@@ -73,7 +73,6 @@ describe('Auth API integration', () => {
     composed = await createApp({
       config: {
         dbPath: ':memory:',
-        seedDemoData: false,
         nodeEnv: 'test',
         jwtSecret: 'test-secret-123456',
         jwtExpiresIn: '-1s',

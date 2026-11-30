@@ -63,13 +63,6 @@ window.taskApp = function taskApp() {
       this.authError = '';
     },
 
-    async demoLogin(email) {
-      this.authMode = 'login';
-      this.authForm.email = email;
-      this.authForm.password = 'password123';
-      await this.submitAuth();
-    },
-
     async submitAuth() {
       this.authError = '';
       this.authLoading = true;

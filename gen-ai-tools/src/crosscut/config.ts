@@ -8,7 +8,6 @@ export interface AppConfig {
   dbPath: string;
   jwtSecret: string;
   jwtExpiresIn: string;
-  seedDemoData: boolean;
   isDefaultJwtSecret: boolean;
 }
 
@@ -26,12 +25,6 @@ function parsePort(raw?: string): number {
     throw new Error(`Invalid PORT value: ${raw}`);
   }
   return parsed;
-}
-
-function parseBool(raw: string | undefined, defaultValue: boolean): boolean {
-  const trimmed = raw?.trim();
-  if (!trimmed) return defaultValue;
-  return trimmed.toLowerCase() === 'true' || trimmed === '1';
 }
 
 export function loadConfig(
@@ -54,7 +47,6 @@ export function loadConfig(
     dbPath: overrides.dbPath ?? (env.DB_PATH?.trim() || './data/tasks.sqlite'),
     jwtSecret,
     jwtExpiresIn: (overrides.jwtExpiresIn ?? env.JWT_EXPIRES_IN)?.trim() || '24h',
-    seedDemoData: overrides.seedDemoData ?? parseBool(env.SEED_DEMO_DATA, nodeEnv === 'development'),
     isDefaultJwtSecret,
   };
 }

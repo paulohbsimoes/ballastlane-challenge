@@ -9,7 +9,7 @@ describe('Tasks API integration', () => {
 
   beforeEach(async () => {
     composed = await createApp({
-      config: { dbPath: ':memory:', seedDemoData: false, nodeEnv: 'test', jwtSecret: 'test-secret-123456' },
+      config: { dbPath: ':memory:', nodeEnv: 'test', jwtSecret: 'test-secret-123456' },
     });
 
     const alice = await request(composed.app).post('/api/auth/register').send({

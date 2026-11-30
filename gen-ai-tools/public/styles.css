@@ -150,23 +150,6 @@ button:focus-visible {
   cursor: not-allowed;
 }
 
-.demo-box {
-  margin-top: 20px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
-}
-
-.demo-box p {
-  margin: 0 0 10px;
-  font-size: 0.85rem;
-  color: var(--muted);
-}
-
-.demo-actions {
-  display: flex;
-  gap: 8px;
-}
-
 .topbar {
   display: flex;
   flex-wrap: wrap;

@@ -7,7 +7,7 @@ describe('Static Alpine.js UI serving', () => {
 
   beforeEach(async () => {
     composed = await createApp({
-      config: { dbPath: ':memory:', seedDemoData: false, nodeEnv: 'test' },
+      config: { dbPath: ':memory:', nodeEnv: 'test' },
     });
   });
 
@@ -21,6 +21,8 @@ describe('Static Alpine.js UI serving', () => {
     expect(html.headers['content-type']).toContain('text/html');
     expect(html.text).toContain('x-data="taskApp()"');
     expect(html.text).not.toContain('x-init="init()"');
+    expect(html.text).not.toContain('demo-box');
+    expect(html.text).not.toContain('password123');
     expect(html.text).toContain('/vendor/alpine.min.js');
     expect(html.headers['content-security-policy']).toContain("'unsafe-eval'");
 
