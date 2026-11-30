@@ -158,7 +158,7 @@
                 <select
                   aria-label="Change task status"
                   :value="task.status"
-                  @change="quickStatusChange(task, $event.target.value)"
+                  @change="quickStatusChange(task, $event.target)"
                 >
                   <option value="todo">To Do</option>
                   <option value="in_progress">In Progress</option>
@@ -181,11 +181,15 @@
       </section>
 
       <!-- Create / Edit Modal -->
-      <div class="modal-backdrop" x-show="isModalOpen" @keydown.escape.window="closeModal()">
+      <div class="modal-backdrop" x-show="user && isModalOpen" @keydown.escape.window="closeModal()">
         <div class="card modal" role="dialog" aria-modal="true">
           <div class="modal-header">
             <h2 x-text="editingTaskId ? 'Edit Task' : 'New Task'"></h2>
             <button type="button" class="btn btn-sm" @click="closeModal()">Close</button>
+          </div>
+
+          <div class="banner-error" x-show="modalError">
+            <span x-text="modalError"></span>
           </div>
 
           <form @submit.prevent="saveTask()">

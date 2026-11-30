@@ -24,15 +24,26 @@ window.taskApp = function taskApp() {
     isModalOpen: false,
     editingTaskId: null,
     savingTask: false,
+    modalError: '',
     taskForm: { title: '', description: '', status: 'todo', due_date: '' },
     fieldErrors: {},
     confirmDeleteId: null,
 
+    resetSessionState() {
+      clearTimeout(this.searchTimer);
+      this.searchTimer = null;
+      this.user = null;
+      this.tasks = [];
+      this.total = 0;
+      this.filters = { status: '', search: '', sort: 'created_at_desc' };
+      this.errorBanner = '';
+      this.confirmDeleteId = null;
+      this.closeModal();
+    },
+
     async init() {
       window.taskApi.setOnUnauthorized(() => {
-        this.user = null;
-        this.tasks = [];
-        this.total = 0;
+        this.resetSessionState();
         this.authError = 'Your session expired. Please sign in again.';
       });
 
@@ -89,14 +100,11 @@ window.taskApp = function taskApp() {
 
     signOut() {
       window.taskApi.setToken(null);
-      this.user = null;
-      this.tasks = [];
-      this.total = 0;
-      this.errorBanner = '';
-      this.confirmDeleteId = null;
+      this.resetSessionState();
     },
 
     async loadTasks() {
+      if (!this.user) return;
       this.isLoading = true;
       this.errorBanner = '';
       try {
@@ -124,6 +132,7 @@ window.taskApp = function taskApp() {
       this.editingTaskId = null;
       this.taskForm = { title: '', description: '', status: 'todo', due_date: '' };
       this.fieldErrors = {};
+      this.modalError = '';
       this.isModalOpen = true;
     },
 
@@ -136,6 +145,7 @@ window.taskApp = function taskApp() {
         due_date: task.due_date || '',
       };
       this.fieldErrors = {};
+      this.modalError = '';
       this.isModalOpen = true;
     },
 
@@ -143,11 +153,13 @@ window.taskApp = function taskApp() {
       this.isModalOpen = false;
       this.editingTaskId = null;
       this.fieldErrors = {};
+      this.modalError = '';
     },
 
     async saveTask() {
       this.savingTask = true;
       this.fieldErrors = {};
+      this.modalError = '';
       this.errorBanner = '';
       try {
         const payload = {
@@ -171,19 +183,21 @@ window.taskApp = function taskApp() {
             this.fieldErrors[d.field] = d.message;
           }
         } else {
-          this.errorBanner = err.message;
+          this.modalError = err.message;
         }
       } finally {
         this.savingTask = false;
       }
     },
 
-    async quickStatusChange(task, newStatus) {
+    async quickStatusChange(task, selectEl) {
       this.errorBanner = '';
+      const newStatus = selectEl.value;
       try {
         await window.taskApi.updateTask(task.id, { status: newStatus });
         await this.loadTasks();
       } catch (err) {
+        selectEl.value = task.status;
         this.errorBanner = err.message;
       }
     },
