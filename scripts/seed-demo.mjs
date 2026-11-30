@@ -26,10 +26,12 @@ export async function waitForHttpReady(url, { timeoutMs = 60_000, intervalMs = 5
   while (Date.now() < deadline) {
     try {
       const response = await fetch(url, { signal: AbortSignal.timeout(3_000) });
-      if (response.status < 500) {
+      const { status } = response;
+      await response.body?.cancel().catch(() => {});
+      if (status < 500) {
         return;
       }
-      lastError = `HTTP ${response.status}`;
+      lastError = `HTTP ${status}`;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);
     }
@@ -93,9 +95,11 @@ export async function seedDemo({
 
   let accountCreated = false;
   if (registerResponse.status === 201) {
+    await registerResponse.body?.cancel().catch(() => {});
     accountCreated = true;
     log(`[seed] Created demo account: ${demoEmail}`);
   } else if (registerResponse.status === 409) {
+    await registerResponse.body?.cancel().catch(() => {});
     log(`[seed] Demo account already exists: ${demoEmail}`);
   } else {
     throw new Error(`Failed to register demo account (${await readErrorSummary(registerResponse)}).`);
@@ -176,6 +180,7 @@ export async function seedDemo({
         throw new Error(`Failed to sync demo movie "${movie.title}" (${await readErrorSummary(updateResponse)}).`);
       }
 
+      await updateResponse.body?.cancel().catch(() => {});
       updatedCount += 1;
     }
   }

@@ -48,7 +48,7 @@ test('loadDotEnv ignores missing .env files without throwing', () => {
 });
 
 test('resolveRuntimeConfig applies defaults and generates a valid 32-byte base64 JWT signing key', () => {
-  const repoRoot = path.resolve('C:/example/repo');
+  const repoRoot = path.join(os.tmpdir(), 'example-repo');
   const config = resolveRuntimeConfig(repoRoot, {});
 
   assert.equal(config.authPort, 5101);
@@ -71,7 +71,7 @@ test('resolveRuntimeConfig applies defaults and generates a valid 32-byte base64
 
 test('resolveRuntimeConfig respects explicit overrides and AUTO_SEED=false', () => {
   const explicitKey = Buffer.alloc(32, 7).toString('base64');
-  const config = resolveRuntimeConfig(path.resolve('C:/example/repo'), {
+  const config = resolveRuntimeConfig(path.join(os.tmpdir(), 'example-repo'), {
     AUTH_PORT: '6101',
     WATCHLIST_PORT: '6269',
     FRONTEND_PORT: '6173',
@@ -93,14 +93,28 @@ test('resolveRuntimeConfig respects explicit overrides and AUTO_SEED=false', () 
   assert.equal(config.autoSeed, false);
 });
 
-test('resolveRuntimeConfig rejects invalid ports and short JWT signing keys', () => {
-  assert.throws(
-    () => resolveRuntimeConfig(process.cwd(), { AUTH_PORT: 'not-a-port' }),
-    /AUTH_PORT must be a valid port/,
-  );
+test('resolveRuntimeConfig rejects invalid ports and invalid or short JWT signing keys', () => {
+  for (const invalidPort of ['not-a-port', '0', '65536', '0x13ed', '5e3']) {
+    assert.throws(
+      () => resolveRuntimeConfig(process.cwd(), { AUTH_PORT: invalidPort }),
+      /AUTH_PORT must be a valid port/,
+    );
+  }
 
   assert.throws(
     () => resolveRuntimeConfig(process.cwd(), { JWT_SIGNING_KEY_BASE64: Buffer.from('short').toString('base64') }),
+    /JWT_SIGNING_KEY_BASE64 must decode to at least 32 bytes/,
+  );
+
+  const unpaddedKey = Buffer.alloc(32, 7).toString('base64').replace(/=+$/, '');
+  assert.throws(
+    () => resolveRuntimeConfig(process.cwd(), { JWT_SIGNING_KEY_BASE64: unpaddedKey }),
+    /JWT_SIGNING_KEY_BASE64 must decode to at least 32 bytes/,
+  );
+
+  const invalidCharsKey = `${Buffer.alloc(32, 7).toString('base64').slice(0, -2)}!@`;
+  assert.throws(
+    () => resolveRuntimeConfig(process.cwd(), { JWT_SIGNING_KEY_BASE64: invalidCharsKey }),
     /JWT_SIGNING_KEY_BASE64 must decode to at least 32 bytes/,
   );
 });

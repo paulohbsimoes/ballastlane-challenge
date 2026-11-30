@@ -63,7 +63,12 @@ function parsePort(name, rawValue, fallback) {
     return fallback;
   }
 
-  const parsed = Number(rawValue.trim());
+  const trimmed = rawValue.trim();
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error(`${name} must be a valid port between 1 and 65535 (received "${rawValue}").`);
+  }
+
+  const parsed = Number(trimmed);
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > 65535) {
     throw new Error(`${name} must be a valid port between 1 and 65535 (received "${rawValue}").`);
   }
@@ -81,7 +86,7 @@ function parseJwtSigningKey(rawValue) {
   }
 
   const decoded = Buffer.from(trimmed, 'base64');
-  if (decoded.length < 32 || decoded.toString('base64').replace(/=+$/, '') !== trimmed.replace(/=+$/, '')) {
+  if (decoded.length < 32 || decoded.toString('base64') !== trimmed) {
     throw new Error('JWT_SIGNING_KEY_BASE64 must decode to at least 32 bytes of valid base64.');
   }
 

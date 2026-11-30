@@ -77,7 +77,7 @@ function pipePrefixed(stream, prefix, writer) {
 }
 
 function terminateChild(child) {
-  if (!child || child.exitCode !== null || child.killed) {
+  if (!child || !child.pid || child.exitCode !== null || child.killed) {
     return Promise.resolve();
   }
 
@@ -107,18 +107,26 @@ function terminateChild(child) {
     }
 
     try {
-      child.kill('SIGTERM');
+      process.kill(-child.pid, 'SIGTERM');
     } catch {
-      finish();
-      return;
+      try {
+        child.kill('SIGTERM');
+      } catch {
+        finish();
+        return;
+      }
     }
 
     setTimeout(() => {
       if (!settled) {
         try {
-          child.kill('SIGKILL');
+          process.kill(-child.pid, 'SIGKILL');
         } catch {
-          // Process already exited
+          try {
+            child.kill('SIGKILL');
+          } catch {
+            // Process already exited
+          }
         }
         finish();
       }
@@ -190,6 +198,7 @@ async function main() {
       cwd: REPO_ROOT,
       env: { ...process.env, ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
+      ...(!IS_WINDOWS ? { detached: true } : {}),
     });
 
     pipePrefixed(child.stdout, prefix, (chunk) => process.stdout.write(chunk));

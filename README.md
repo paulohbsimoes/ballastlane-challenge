@@ -50,7 +50,7 @@ You can also use `.env` to customize ports (`AUTH_PORT`, `WATCHLIST_PORT`, `FRON
 
 ## What to Try (2-Minute Reviewer Walkthrough)
 
-1. **Sign in with the seeded demo account**: Open `http://localhost:5173` and sign in with `demo@ballastlane.local` / `DemoPassphrase123!` (or switch to **Register** to create a fresh account with an empty watchlist).
+1. **Sign in with the seeded demo account**: Open `http://localhost:5173` and sign in with `demo@ballastlane.local` / `DemoPassphrase123!` (or click **Create an account** to create a fresh account with an empty watchlist).
 2. **Explore and filter the watchlist**: Browse the 5 auto-seeded movies (`The Matrix`, `Inception`, `Interstellar`, `Arrival`, `Spirited Away`), filter by status (`All`, `Planned`, `Watched`), and search by title.
 3. **Update status, edit metadata, and delete**: Toggle a movie between `planned` and `watched`, edit its title, release year, director, or poster URL, and remove an entry.
 4. **Add a movie**: Create a manual entry with optional metadata (`year`, `director`, `posterUrl`) — or, if `OMDB_API_KEY` is configured in `.env`, search OMDb live and auto-fill cover details.
