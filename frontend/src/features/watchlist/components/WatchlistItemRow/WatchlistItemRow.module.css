@@ -39,6 +39,41 @@
     }
   }
 
+  .titleRow {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .titleInput {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .coverRow {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  .coverFields {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .lookupButton {
+    margin-top: 1.625rem;
+    min-height: 2.375rem;
+    flex-shrink: 0;
+  }
+
+  .lookupNotice {
+    margin-top: 0.375rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--color-slate-600);
+  }
+
   .statusField > :not(:last-child) {
     margin-block-end: 0.375rem;
   }

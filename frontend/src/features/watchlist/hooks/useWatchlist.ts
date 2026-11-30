@@ -144,6 +144,7 @@ export function useWatchlist() {
           status: request.status,
           year: request.year ?? null,
           director: request.director ? request.director.trim() || null : null,
+          posterUrl: request.posterUrl ? request.posterUrl.trim() || null : null,
         });
         setEntries((prev) => prev.map((entry) => (entry.id === id ? updated : entry)));
         return updated;
@@ -165,6 +166,7 @@ export function useWatchlist() {
               error.firstFieldError('status') ??
               error.firstFieldError('year') ??
               error.firstFieldError('director') ??
+              error.firstFieldError('posterUrl') ??
               error.message,
           });
         }

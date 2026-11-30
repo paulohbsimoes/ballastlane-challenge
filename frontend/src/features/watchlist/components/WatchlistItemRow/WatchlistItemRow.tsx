@@ -3,11 +3,19 @@ import { useId, useState, type FormEvent } from 'react';
 import { Badge } from '../../../../components/ui/Badge/Badge';
 import { Button } from '../../../../components/ui/Button/Button';
 import { Input } from '../../../../components/ui/Input/Input';
-import type { UpdateWatchlistEntryRequest, WatchlistEntry, WatchlistStatus } from '../../model/types';
+import { ApiError } from '../../../../lib/http/apiError';
+import type {
+  MovieCoverResponse,
+  UpdateWatchlistEntryRequest,
+  WatchlistEntry,
+  WatchlistStatus,
+} from '../../model/types';
 import {
   normalizeMovieDirector,
+  normalizeMoviePosterUrl,
   parseMovieYear,
   validateMovieDirector,
+  validateMoviePosterUrl,
   validateMovieTitle,
   validateMovieYear,
 } from '../../model/validation';
@@ -21,6 +29,7 @@ interface WatchlistItemRowProps {
   onCancelEdit: () => void;
   onToggleStatus: (entry: WatchlistEntry) => Promise<void>;
   onSaveEdit: (id: string, request: UpdateWatchlistEntryRequest) => Promise<void>;
+  onLookupCover: (title: string, year?: number | null) => Promise<MovieCoverResponse>;
   onRequestDelete: (entry: WatchlistEntry) => void;
 }
 
@@ -29,27 +38,79 @@ interface WatchlistEditFormProps {
   isBusy: boolean;
   onCancelEdit: () => void;
   onSaveEdit: (id: string, request: UpdateWatchlistEntryRequest) => Promise<void>;
+  onLookupCover: (title: string, year?: number | null) => Promise<MovieCoverResponse>;
 }
 
-function WatchlistEditForm({ entry, isBusy, onCancelEdit, onSaveEdit }: WatchlistEditFormProps) {
+function WatchlistEditForm({
+  entry,
+  isBusy,
+  onCancelEdit,
+  onSaveEdit,
+  onLookupCover,
+}: WatchlistEditFormProps) {
   const statusSelectId = useId();
   const [editTitle, setEditTitle] = useState(entry.title);
   const [editStatus, setEditStatus] = useState<WatchlistStatus>(entry.status);
   const [editYear, setEditYear] = useState(entry.year !== null ? String(entry.year) : '');
   const [editDirector, setEditDirector] = useState(entry.director ?? '');
+  const [editPosterUrl, setEditPosterUrl] = useState(entry.posterUrl ?? '');
   const [titleError, setTitleError] = useState<string | undefined>();
   const [yearError, setYearError] = useState<string | undefined>();
   const [directorError, setDirectorError] = useState<string | undefined>();
+  const [posterUrlError, setPosterUrlError] = useState<string | undefined>();
+  const [lookupNotice, setLookupNotice] = useState<string | null>(null);
+  const [isLookingUpCover, setIsLookingUpCover] = useState(false);
+
+  const previewPosterUrl = !validateMoviePosterUrl(editPosterUrl)
+    ? normalizeMoviePosterUrl(editPosterUrl)
+    : null;
+
+  async function handleLookupCover() {
+    setLookupNotice(null);
+    const nextTitleError = validateMovieTitle(editTitle);
+    const nextYearError = validateMovieYear(editYear);
+    setTitleError(nextTitleError);
+    setYearError(nextYearError);
+    if (nextTitleError || nextYearError) {
+      return;
+    }
+
+    setIsLookingUpCover(true);
+    try {
+      const result = await onLookupCover(editTitle, parseMovieYear(editYear));
+      if (editPosterUrl.trim().length === 0 && result.posterUrl) {
+        setEditPosterUrl(result.posterUrl);
+        setPosterUrlError(undefined);
+      }
+      if (editYear.trim().length === 0 && result.year !== null) {
+        setEditYear(String(result.year));
+      }
+      if (editDirector.trim().length === 0 && result.director) {
+        setEditDirector(result.director);
+      }
+      if (!result.posterUrl && result.year === null && !result.director) {
+        setLookupNotice('No matching movie details found. You can still enter them manually.');
+      }
+    } catch (error) {
+      if (!(error instanceof ApiError && error.status === 401)) {
+        setLookupNotice('Auto-fill is currently unavailable. You can still enter details manually.');
+      }
+    } finally {
+      setIsLookingUpCover(false);
+    }
+  }
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const nextTitleError = validateMovieTitle(editTitle);
     const nextYearError = validateMovieYear(editYear);
     const nextDirectorError = validateMovieDirector(editDirector);
+    const nextPosterUrlError = validateMoviePosterUrl(editPosterUrl);
     setTitleError(nextTitleError);
     setYearError(nextYearError);
     setDirectorError(nextDirectorError);
-    if (nextTitleError || nextYearError || nextDirectorError) {
+    setPosterUrlError(nextPosterUrlError);
+    if (nextTitleError || nextYearError || nextDirectorError || nextPosterUrlError) {
       return;
     }
 
@@ -59,6 +120,7 @@ function WatchlistEditForm({ entry, isBusy, onCancelEdit, onSaveEdit }: Watchlis
         status: editStatus,
         year: parseMovieYear(editYear),
         director: normalizeMovieDirector(editDirector),
+        posterUrl: normalizeMoviePosterUrl(editPosterUrl),
       });
       onCancelEdit();
     } catch {
@@ -78,21 +140,39 @@ function WatchlistEditForm({ entry, isBusy, onCancelEdit, onSaveEdit }: Watchlis
       <form aria-label={`Edit ${entry.title}`} onSubmit={(event) => void handleSave(event)} noValidate className={styles.editForm}>
         <div className={styles.editFields}>
           <div className={styles.titleField}>
-            <Input
-              label="Title"
-              type="text"
-              name="title"
-              required
-              value={editTitle}
-              error={titleError}
-              disabled={isBusy}
-              onChange={(event) => {
-                setEditTitle(event.target.value);
-                if (titleError) {
-                  setTitleError(undefined);
-                }
-              }}
-            />
+            <div className={styles.titleRow}>
+              <div className={styles.titleInput}>
+                <Input
+                  label="Title"
+                  type="text"
+                  name="title"
+                  required
+                  value={editTitle}
+                  error={titleError}
+                  disabled={isBusy}
+                  onChange={(event) => {
+                    setEditTitle(event.target.value);
+                    if (titleError) {
+                      setTitleError(undefined);
+                    }
+                    if (lookupNotice) {
+                      setLookupNotice(null);
+                    }
+                  }}
+                />
+              </div>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={editTitle.trim().length === 0 || isLookingUpCover || isBusy}
+                isLoading={isLookingUpCover}
+                onClick={() => void handleLookupCover()}
+                className={styles.lookupButton}
+              >
+                {isLookingUpCover ? 'Filling...' : 'Auto-fill'}
+              </Button>
+            </div>
+            {lookupNotice ? <p className={styles.lookupNotice}>{lookupNotice}</p> : null}
           </div>
           <div className={styles.statusField}>
             <label htmlFor={statusSelectId} className={styles.label}>
@@ -148,6 +228,34 @@ function WatchlistEditForm({ entry, isBusy, onCancelEdit, onSaveEdit }: Watchlis
           </div>
         </div>
 
+        <div className={styles.coverRow}>
+          <MoviePoster
+            posterUrl={previewPosterUrl}
+            title={editTitle.trim() || entry.title}
+            subtitle={[editYear.trim(), editDirector.trim() ? `Directed by ${editDirector.trim()}` : ''].filter(Boolean).join(' · ') || undefined}
+          />
+          <div className={styles.coverFields}>
+            <Input
+              label="Poster URL"
+              type="url"
+              name="posterUrl"
+              placeholder="https://..."
+              value={editPosterUrl}
+              error={posterUrlError}
+              disabled={isBusy}
+              onChange={(event) => {
+                setEditPosterUrl(event.target.value);
+                if (posterUrlError) {
+                  setPosterUrlError(undefined);
+                }
+                if (lookupNotice) {
+                  setLookupNotice(null);
+                }
+              }}
+            />
+          </div>
+        </div>
+
         <div className={styles.editFooter}>
           <div className={styles.source}>
             {entry.imdbId ? `IMDb ID: ${entry.imdbId} (immutable)` : 'Manual entry'}
@@ -174,6 +282,7 @@ export function WatchlistItemRow({
   onCancelEdit,
   onToggleStatus,
   onSaveEdit,
+  onLookupCover,
   onRequestDelete,
 }: WatchlistItemRowProps) {
   if (isEditing) {
@@ -184,6 +293,7 @@ export function WatchlistItemRow({
           isBusy={isBusy}
           onCancelEdit={onCancelEdit}
           onSaveEdit={onSaveEdit}
+          onLookupCover={onLookupCover}
         />
       </li>
     );
@@ -201,7 +311,11 @@ export function WatchlistItemRow({
   return (
     <li className={styles.row}>
       <div className={styles.content}>
-        <MoviePoster posterUrl={entry.posterUrl} />
+        <MoviePoster
+          posterUrl={entry.posterUrl}
+          title={entry.title}
+          subtitle={subtitleParts.length > 0 ? subtitleParts.join(' · ') : undefined}
+        />
 
         <div className={styles.details}>
           <p

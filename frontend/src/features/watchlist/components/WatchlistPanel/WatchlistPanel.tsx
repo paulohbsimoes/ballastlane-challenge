@@ -7,6 +7,7 @@ import { Input } from '../../../../components/ui/Input/Input';
 import { Spinner } from '../../../../components/ui/Spinner/Spinner';
 import type { WatchlistActionError } from '../../hooks/useWatchlist';
 import type {
+  MovieCoverResponse,
   UpdateWatchlistEntryRequest,
   WatchlistEntry,
   WatchlistFilter,
@@ -22,6 +23,7 @@ interface WatchlistPanelProps {
   onRefresh: () => Promise<void>;
   onUpdate: (id: string, request: UpdateWatchlistEntryRequest) => Promise<void>;
   onDelete: (entry: WatchlistEntry) => Promise<void>;
+  onLookupCover: (title: string, year?: number | null) => Promise<MovieCoverResponse>;
   onClearActionError: () => void;
   onOpenAddDrawer?: () => void;
 }
@@ -35,6 +37,7 @@ export function WatchlistPanel({
   onRefresh,
   onUpdate,
   onDelete,
+  onLookupCover,
   onClearActionError,
   onOpenAddDrawer,
 }: WatchlistPanelProps) {
@@ -82,6 +85,7 @@ export function WatchlistPanel({
         status: nextStatus,
         year: entry.year,
         director: entry.director,
+        posterUrl: entry.posterUrl,
       });
     } catch {
       // Error feedback and 401 session-expiry redirects are handled by useWatchlist/AuthContext.
@@ -234,6 +238,7 @@ export function WatchlistPanel({
               onCancelEdit={() => setEditingId(null)}
               onToggleStatus={handleToggleStatus}
               onSaveEdit={onUpdate}
+              onLookupCover={onLookupCover}
               onRequestDelete={setPendingDelete}
             />
           ))}

@@ -124,6 +124,11 @@ export function useMovieSearch() {
     setIsSearching(false);
   }, []);
 
+  const lookupCover = useCallback(
+    (rawTitle: string, year?: number | null) => api.lookupCover(normalizeMovieTitle(rawTitle), year),
+    [api],
+  );
+
   return {
     queryInput,
     setQueryInput,
@@ -132,6 +137,7 @@ export function useMovieSearch() {
     isSearching,
     error,
     search,
+    lookupCover,
     clearError,
     clearResults,
   };

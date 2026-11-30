@@ -25,6 +25,13 @@ export interface UpdateWatchlistEntryRequest {
   status: WatchlistStatus;
   year?: number | null;
   director?: string | null;
+  posterUrl?: string | null;
+}
+
+export interface MovieCoverResponse {
+  posterUrl: string | null;
+  year: number | null;
+  director: string | null;
 }
 
 export interface MovieSearchItem {

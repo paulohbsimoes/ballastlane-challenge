@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   normalizeMovieDirector,
+  normalizeMoviePosterUrl,
   normalizeMovieTitle,
   parseMovieYear,
   validateMovieDirector,
+  validateMoviePosterUrl,
   validateMovieTitle,
   validateMovieYear,
 } from './validation';
@@ -50,5 +52,20 @@ describe('watchlist validation', () => {
     expect(normalizeMovieDirector('  Denis Villeneuve  ')).toBe('Denis Villeneuve');
     expect(validateMovieDirector(`  ${'a'.repeat(200)}  `)).toBeUndefined();
     expect(validateMovieDirector('a'.repeat(201))).toBeDefined();
+  });
+
+  it('validates and normalizes optional poster URL', () => {
+    expect(validateMoviePosterUrl('')).toBeUndefined();
+    expect(validateMoviePosterUrl('   ')).toBeUndefined();
+    expect(normalizeMoviePosterUrl('   ')).toBeNull();
+
+    expect(validateMoviePosterUrl('  https://example.com/poster.jpg  ')).toBeUndefined();
+    expect(normalizeMoviePosterUrl('  https://example.com/poster.jpg  ')).toBe('https://example.com/poster.jpg');
+    expect(validateMoviePosterUrl('http://example.com/poster.jpg')).toBeUndefined();
+
+    expect(validateMoviePosterUrl('not-a-url')).toBeDefined();
+    expect(validateMoviePosterUrl('ftp://example.com/poster.jpg')).toBeDefined();
+    expect(validateMoviePosterUrl('javascript:alert(1)')).toBeDefined();
+    expect(validateMoviePosterUrl(`https://example.com/${'a'.repeat(2040)}`)).toBeDefined();
   });
 });

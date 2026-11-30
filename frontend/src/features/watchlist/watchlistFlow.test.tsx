@@ -385,6 +385,108 @@ describe('watchlist and movie search flows', () => {
     expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('/api/movies/search'))).toBe(false);
   });
 
+  it('finds a cover during manual add, previews it, and saves posterUrl (including inline edit)', async () => {
+    const user = userEvent.setup();
+    let entries: WatchlistEntry[] = [];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/api/auth/me')) {
+        return jsonResponse({ id: 'u1', email: 'demo@example.com' });
+      }
+      if (url.endsWith('/api/watchlist') && method === 'GET') {
+        return jsonResponse(entries);
+      }
+      if (url.includes('/api/movies/cover')) {
+        return jsonResponse({
+          posterUrl: 'https://example.com/arrival.jpg',
+          year: 2016,
+          director: 'Denis Villeneuve',
+        });
+      }
+      if (url.endsWith('/api/watchlist') && method === 'POST') {
+        const body = JSON.parse(String(init?.body)) as {
+          title: string;
+          year?: number;
+          director?: string;
+          posterUrl?: string;
+        };
+        const created: WatchlistEntry = {
+          id: 'manual-1',
+          title: body.title.trim(),
+          status: 'planned',
+          imdbId: null,
+          year: body.year ?? null,
+          director: body.director ?? null,
+          posterUrl: body.posterUrl ?? null,
+        };
+        entries = [...entries, created];
+        return jsonResponse(created, 201);
+      }
+      if (url.endsWith('/api/watchlist/manual-1') && method === 'PUT') {
+        const body = JSON.parse(String(init?.body)) as {
+          title: string;
+          status: 'planned' | 'watched';
+          year?: number | null;
+          director?: string | null;
+          posterUrl?: string | null;
+        };
+        const updated: WatchlistEntry = {
+          id: 'manual-1',
+          title: body.title,
+          status: body.status,
+          imdbId: null,
+          year: body.year ?? null,
+          director: body.director ?? null,
+          posterUrl: body.posterUrl ?? null,
+        };
+        entries = entries.map((e) => (e.id === 'manual-1' ? updated : e));
+        return jsonResponse(updated);
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+
+    renderWatchlistApp();
+    await screen.findByText(/your watchlist is empty/i);
+
+    await user.click(screen.getByRole('tab', { name: /add manually/i }));
+    await user.type(screen.getByLabelText(/movie title/i), 'Arrival');
+    await user.click(screen.getByRole('button', { name: /auto-fill/i }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText(/poster url/i)).toHaveValue('https://example.com/arrival.jpg');
+    });
+    expect(screen.getByLabelText(/year/i)).toHaveValue('2016');
+    expect(screen.getByLabelText(/director/i)).toHaveValue('Denis Villeneuve');
+
+    await user.click(screen.getByRole('button', { name: /add to watchlist/i }));
+    const watchlistRegion = screen.getByRole('region', { name: /my watchlist/i });
+    const addedItem = (await within(watchlistRegion).findByText('Arrival')).closest('li')!;
+    expect(addedItem.querySelector('img')).toHaveAttribute('src', 'https://example.com/arrival.jpg');
+
+    // Status toggle preserves posterUrl
+    await user.click(within(addedItem).getByRole('button', { name: /mark arrival as watched/i }));
+    await waitFor(() => {
+      expect(within(addedItem).getByRole('button', { name: /mark arrival as planned/i })).toBeInTheDocument();
+    });
+    expect(addedItem.querySelector('img')).toHaveAttribute('src', 'https://example.com/arrival.jpg');
+
+    // Inline edit updates posterUrl
+    await user.click(within(addedItem).getByRole('button', { name: /edit/i }));
+    const editPosterInput = within(addedItem).getByLabelText(/poster url/i);
+    await user.clear(editPosterInput);
+    await user.type(editPosterInput, 'https://example.com/custom-cover.jpg');
+    await user.click(within(addedItem).getByRole('button', { name: /save/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Arrival').closest('li')!.querySelector('img')).toHaveAttribute(
+        'src',
+        'https://example.com/custom-cover.jpg',
+      );
+    });
+  });
+
   it('searches OMDb with pagination, displays year and poster with fallback, and adds enriched result', async () => {
     const user = userEvent.setup();
     const entries: WatchlistEntry[] = [

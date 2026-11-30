@@ -2,6 +2,7 @@ export const MAX_MOVIE_TITLE_LENGTH = 200;
 export const MIN_MOVIE_YEAR = 1888;
 export const MAX_MOVIE_YEAR = 2100;
 export const MAX_MOVIE_DIRECTOR_LENGTH = 200;
+export const MAX_MOVIE_POSTER_URL_LENGTH = 2048;
 
 export function normalizeMovieTitle(title: string): string {
   return title.trim();
@@ -53,6 +54,30 @@ export function validateMovieDirector(director: string): string | undefined {
   const normalized = normalizeMovieDirector(director);
   if (normalized && normalized.length > MAX_MOVIE_DIRECTOR_LENGTH) {
     return `Director must be at most ${MAX_MOVIE_DIRECTOR_LENGTH} characters.`;
+  }
+  return undefined;
+}
+
+export function normalizeMoviePosterUrl(posterUrl: string): string | null {
+  const trimmed = posterUrl.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}
+
+export function validateMoviePosterUrl(posterUrl: string): string | undefined {
+  const normalized = normalizeMoviePosterUrl(posterUrl);
+  if (!normalized) {
+    return undefined;
+  }
+  if (normalized.length > MAX_MOVIE_POSTER_URL_LENGTH) {
+    return `Poster URL must be a valid HTTP or HTTPS URL up to ${MAX_MOVIE_POSTER_URL_LENGTH} characters.`;
+  }
+  try {
+    const parsed = new URL(normalized);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return `Poster URL must be a valid HTTP or HTTPS URL up to ${MAX_MOVIE_POSTER_URL_LENGTH} characters.`;
+    }
+  } catch {
+    return `Poster URL must be a valid HTTP or HTTPS URL up to ${MAX_MOVIE_POSTER_URL_LENGTH} characters.`;
   }
   return undefined;
 }

@@ -43,7 +43,7 @@ export function AddMoviePanel({
 
   const handleSwitchToManual = useCallback(
     (prefillTitle: string) => {
-      onManualDraftChange({ title: prefillTitle, year: '', director: '' });
+      onManualDraftChange({ title: prefillTitle, year: '', director: '', posterUrl: '' });
       onActiveTabChange('manual');
     },
     [onManualDraftChange, onActiveTabChange],
@@ -130,6 +130,7 @@ export function AddMoviePanel({
             draft={manualDraft}
             onDraftChange={onManualDraftChange}
             onAdd={onAddManual}
+            onLookupCover={movieSearch.lookupCover}
           />
         )}
       </div>

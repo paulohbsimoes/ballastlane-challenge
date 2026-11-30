@@ -170,7 +170,11 @@ export function MovieSearchTab({
                   key={item.imdbId}
                   className={styles.result}
                 >
-                  <MoviePoster posterUrl={item.posterUrl} />
+                  <MoviePoster
+                    posterUrl={item.posterUrl}
+                    title={item.title}
+                    subtitle={subtitleParts.length > 0 ? subtitleParts.join(' · ') : undefined}
+                  />
                   <div className={styles.details}>
                     <p className={styles.title}>{item.title}</p>
                     {subtitleParts.length > 0 ? (

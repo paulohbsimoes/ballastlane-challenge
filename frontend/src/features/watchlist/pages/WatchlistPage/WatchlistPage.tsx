@@ -40,6 +40,7 @@ export function WatchlistPage() {
     title: '',
     year: '',
     director: '',
+    posterUrl: '',
   });
   const [addingImdbIds, setAddingImdbIds] = useState<Set<string>>(() => new Set());
   const [searchAddError, setSearchAddError] = useState<string | null>(null);
@@ -125,6 +126,7 @@ export function WatchlistPage() {
         title: payload.title,
         year: payload.year,
         director: payload.director,
+        posterUrl: payload.posterUrl,
       });
     },
     [addEntry],
@@ -175,6 +177,7 @@ export function WatchlistPage() {
             onRefresh={refresh}
             onUpdate={handleUpdate}
             onDelete={deleteEntry}
+            onLookupCover={movieSearch.lookupCover}
             onClearActionError={clearActionError}
             onOpenAddDrawer={handleOpenAddDrawer}
           />
