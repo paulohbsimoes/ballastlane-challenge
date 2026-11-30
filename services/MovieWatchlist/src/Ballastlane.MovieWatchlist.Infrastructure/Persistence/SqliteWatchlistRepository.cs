@@ -40,16 +40,25 @@ public sealed class SqliteWatchlistRepository(SqliteDatabase database) : IWatchl
         return entries;
     }
 
-    public async Task<WatchlistEntry?> UpdateAsync(Guid ownerId, Guid id, string title, string status, int? year, string? director, CancellationToken cancellationToken)
+    public async Task<WatchlistEntry?> UpdateAsync(
+        Guid ownerId,
+        Guid id,
+        string title,
+        string status,
+        int? year,
+        string? director,
+        string? posterUrl,
+        CancellationToken cancellationToken)
     {
         var normalizedTitle = WatchlistEntry.NormalizeTitle(title);
         var validStatus = WatchlistStatus.Validate(status);
         var validYear = WatchlistEntry.ValidateYear(year);
         var normalizedDirector = WatchlistEntry.NormalizeDirector(director);
+        var validPosterUrl = WatchlistEntry.ValidatePosterUrl(posterUrl);
         await using var connection = await database.OpenAsync(cancellationToken);
         using var command = connection.CreateCommand();
         command.CommandText = """
-            UPDATE WatchlistEntries SET Title = $title, Status = $status, Year = $year, Director = $director WHERE OwnerId = $owner AND Id = $id
+            UPDATE WatchlistEntries SET Title = $title, Status = $status, Year = $year, Director = $director, PosterUrl = $posterUrl WHERE OwnerId = $owner AND Id = $id
             RETURNING Id, OwnerId, Title, Status, ImdbId, CreatedAt, Year, Director, PosterUrl
             """;
         command.Parameters.AddWithValue("$owner", ownerId.ToString());
@@ -58,6 +67,7 @@ public sealed class SqliteWatchlistRepository(SqliteDatabase database) : IWatchl
         command.Parameters.AddWithValue("$status", validStatus);
         command.Parameters.AddWithValue("$year", (object?)validYear ?? DBNull.Value);
         command.Parameters.AddWithValue("$director", (object?)normalizedDirector ?? DBNull.Value);
+        command.Parameters.AddWithValue("$posterUrl", (object?)validPosterUrl ?? DBNull.Value);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? Read(reader) : null;
     }

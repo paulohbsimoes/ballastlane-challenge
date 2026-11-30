@@ -355,4 +355,46 @@ public sealed class OmdbMovieSearchProviderTests
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.GetByImdbIdAsync("tt0133093", cts.Token));
     }
+
+    [Fact]
+    public async Task Title_cover_lookup_sends_title_and_optional_year_and_maps_not_found_and_failures()
+    {
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            var q = req.RequestUri!.Query;
+            if (q.Contains("t=Arrival"))
+            {
+                return Task.FromResult(JsonResponse("""
+                    {
+                      "Response": "True",
+                      "Title": "Arrival",
+                      "Year": "2016",
+                      "Director": "Denis Villeneuve",
+                      "Poster": "https://example.com/arrival.jpg"
+                    }
+                    """));
+            }
+            if (q.Contains("t=Missing"))
+            {
+                return Task.FromResult(JsonResponse("""{"Response":"False","Error":"Movie not found!"}"""));
+            }
+            return Task.FromResult(JsonResponse("""{"Response":"False","Error":"Request limit reached!"}"""));
+        });
+        var provider = CreateProvider(handler);
+
+        var found = await provider.LookupByTitleAsync("Arrival", 2016, default);
+        Assert.Null(found.Failure);
+        Assert.Equal(new MovieDetails(2016, "Denis Villeneuve", "https://example.com/arrival.jpg"), found.Details);
+        Assert.Contains("t=Arrival", handler.Requests[0].RequestUri!.Query);
+        Assert.Contains("y=2016", handler.Requests[0].RequestUri!.Query);
+        Assert.Contains("type=movie", handler.Requests[0].RequestUri!.Query);
+
+        var missing = await provider.LookupByTitleAsync("Missing", null, default);
+        Assert.Null(missing.Failure);
+        Assert.Null(missing.Details);
+        Assert.DoesNotContain("&y=", handler.Requests[1].RequestUri!.Query);
+
+        var rateLimited = await provider.LookupByTitleAsync("Quota", null, default);
+        Assert.Equal(MovieSearchFailure.ServiceUnavailable, rateLimited.Failure);
+    }
 }

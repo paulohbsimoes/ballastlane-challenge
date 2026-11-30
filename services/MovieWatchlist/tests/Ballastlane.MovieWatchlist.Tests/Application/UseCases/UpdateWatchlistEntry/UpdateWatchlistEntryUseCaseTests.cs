@@ -11,28 +11,29 @@ public sealed class UpdateWatchlistEntryUseCaseTests
     {
         var owner = Guid.NewGuid();
         var id = Guid.NewGuid();
-        var returned = WatchlistEntry.Rehydrate(id, owner, "Updated  Title", WatchlistStatus.Watched, "tt1234567", DateTimeOffset.UtcNow, 1999, "Lana Wachowski");
+        var returned = WatchlistEntry.Rehydrate(id, owner, "Updated  Title", WatchlistStatus.Watched, "tt1234567", DateTimeOffset.UtcNow, 1999, "Lana Wachowski", "https://example.com/poster.jpg");
         var entries = new RecordingEntries { UpdatedEntry = returned };
 
         var result = await new UpdateWatchlistEntryUseCase(entries).ExecuteAsync(
-            owner, id, new("  Updated  Title  ", "watched", 1999, "  Lana Wachowski  "), default);
+            owner, id, new("  Updated  Title  ", "watched", 1999, "  Lana Wachowski  ", "  https://example.com/poster.jpg  "), default);
 
         Assert.Null(result.Errors);
         Assert.False(result.NotFound);
         Assert.Same(returned, result.Entry);
-        Assert.Equal((owner, id, "Updated  Title", "watched", 1999, "Lana Wachowski"), entries.Updated);
+        Assert.Equal((owner, id, "Updated  Title", "watched", 1999, "Lana Wachowski", "https://example.com/poster.jpg"), entries.Updated);
     }
 
     [Theory]
-    [InlineData(null, "watched", null, null, "title")]
-    [InlineData("Movie", "invalid", null, null, "status")]
-    [InlineData("Movie", "watched", 1800, null, "year")]
-    public async Task Maps_domain_errors_without_calling_repository(string? title, string? status, int? year, string? director, string field)
+    [InlineData(null, "watched", null, null, null, "title")]
+    [InlineData("Movie", "invalid", null, null, null, "status")]
+    [InlineData("Movie", "watched", 1800, null, null, "year")]
+    [InlineData("Movie", "watched", null, null, "not-a-url", "posterUrl")]
+    public async Task Maps_domain_errors_without_calling_repository(string? title, string? status, int? year, string? director, string? posterUrl, string field)
     {
         var entries = new RecordingEntries();
 
         var result = await new UpdateWatchlistEntryUseCase(entries).ExecuteAsync(
-            Guid.NewGuid(), Guid.NewGuid(), new(title, status, year, director), default);
+            Guid.NewGuid(), Guid.NewGuid(), new(title, status, year, director, posterUrl), default);
 
         Assert.Null(entries.Updated);
         Assert.Null(result.Entry);

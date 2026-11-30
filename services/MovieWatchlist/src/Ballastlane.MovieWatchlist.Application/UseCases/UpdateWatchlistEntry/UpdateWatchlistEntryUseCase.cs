@@ -12,6 +12,7 @@ public sealed class UpdateWatchlistEntryUseCase(IWatchlistRepository entries)
         string validStatus = "";
         int? validYear = null;
         string? normalizedDirector = null;
+        string? validPosterUrl = null;
 
         try { normalizedTitle = WatchlistEntry.NormalizeTitle(request.Title); }
         catch (ArgumentException exception) { errors["title"] = [exception.Message]; }
@@ -25,9 +26,12 @@ public sealed class UpdateWatchlistEntryUseCase(IWatchlistRepository entries)
         try { normalizedDirector = WatchlistEntry.NormalizeDirector(request.Director); }
         catch (ArgumentException exception) { errors["director"] = [exception.Message]; }
 
+        try { validPosterUrl = WatchlistEntry.ValidatePosterUrl(request.PosterUrl); }
+        catch (ArgumentException exception) { errors["posterUrl"] = [exception.Message]; }
+
         if (errors.Count > 0) return new(null, false, errors);
 
-        var updated = await entries.UpdateAsync(ownerId, entryId, normalizedTitle, validStatus, validYear, normalizedDirector, cancellationToken);
+        var updated = await entries.UpdateAsync(ownerId, entryId, normalizedTitle, validStatus, validYear, normalizedDirector, validPosterUrl, cancellationToken);
         return updated is not null ? new(updated, false, null) : new(null, true, null);
     }
 }

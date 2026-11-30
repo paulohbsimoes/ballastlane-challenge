@@ -78,10 +78,11 @@ public sealed class SqliteDatabaseTests : IDisposable
         Assert.Null(existing.Director);
         Assert.Null(existing.PosterUrl);
 
-        var updated = await Repository.UpdateAsync(owner, id, "Legacy Movie", WatchlistStatus.Watched, 1999, "Lana Wachowski", default);
+        var updated = await Repository.UpdateAsync(owner, id, "Legacy Movie", WatchlistStatus.Watched, 1999, "Lana Wachowski", "https://example.com/legacy.jpg", default);
         Assert.NotNull(updated);
         Assert.Equal(1999, updated.Year);
         Assert.Equal("Lana Wachowski", updated.Director);
+        Assert.Equal("https://example.com/legacy.jpg", updated.PosterUrl);
     }
 
     [Fact]

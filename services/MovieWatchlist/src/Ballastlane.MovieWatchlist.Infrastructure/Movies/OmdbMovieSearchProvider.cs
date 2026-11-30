@@ -103,6 +103,57 @@ public sealed class OmdbMovieSearchProvider(
         }
     }
 
+    public async Task<MovieCoverLookupResult> LookupByTitleAsync(string title, int? year, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(settings.ApiKey))
+            return MovieCoverLookupResult.Failed(MovieSearchFailure.ServiceUnavailable);
+
+        var uri = $"?apikey={Uri.EscapeDataString(settings.ApiKey)}&t={Uri.EscapeDataString(title)}&type=movie";
+        if (year is not null)
+            uri += $"&y={year.Value.ToString(CultureInfo.InvariantCulture)}";
+
+        using var timeoutCts = new CancellationTokenSource(settings.Timeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+
+        try
+        {
+            using var response = await httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, linkedCts.Token);
+            if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            {
+                logger.LogWarning("OMDb cover lookup returned status {StatusCode}.", (int)response.StatusCode);
+                return MovieCoverLookupResult.Failed(MovieSearchFailure.ServiceUnavailable);
+            }
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("OMDb cover lookup returned status {StatusCode}.", (int)response.StatusCode);
+                return MovieCoverLookupResult.Failed(MovieSearchFailure.BadGateway);
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(linkedCts.Token);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: linkedCts.Token);
+            return ParseCoverLookupPayload(document.RootElement);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("OMDb cover lookup timed out.");
+            return MovieCoverLookupResult.Failed(MovieSearchFailure.Timeout);
+        }
+        catch (HttpRequestException)
+        {
+            logger.LogWarning("OMDb cover lookup HTTP request failed.");
+            return MovieCoverLookupResult.Failed(MovieSearchFailure.BadGateway);
+        }
+        catch (JsonException)
+        {
+            logger.LogWarning("OMDb cover lookup returned malformed JSON.");
+            return MovieCoverLookupResult.Failed(MovieSearchFailure.BadGateway);
+        }
+    }
+
     private static MovieSearchResult ParsePayload(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object ||
@@ -163,6 +214,31 @@ public sealed class OmdbMovieSearchProvider(
         var director = TryParseOptionalDirector(root);
         var posterUrl = TryParseOptionalPosterUrl(root);
         return new MovieDetails(year, director, posterUrl);
+    }
+
+    private static MovieCoverLookupResult ParseCoverLookupPayload(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("Response", out var responseProp) ||
+            responseProp.ValueKind != JsonValueKind.String)
+            return MovieCoverLookupResult.Failed(MovieSearchFailure.BadGateway);
+
+        var responseFlag = responseProp.GetString();
+        if (string.Equals(responseFlag, "False", StringComparison.OrdinalIgnoreCase))
+        {
+            var errorResult = ParseErrorPayload(root);
+            return errorResult.Failure is not null
+                ? MovieCoverLookupResult.Failed(errorResult.Failure.Value)
+                : MovieCoverLookupResult.Success(null);
+        }
+
+        if (!string.Equals(responseFlag, "True", StringComparison.OrdinalIgnoreCase))
+            return MovieCoverLookupResult.Failed(MovieSearchFailure.BadGateway);
+
+        return MovieCoverLookupResult.Success(new MovieDetails(
+            TryParseOptionalYear(root),
+            TryParseOptionalDirector(root),
+            TryParseOptionalPosterUrl(root)));
     }
 
     private static int? TryParseOptionalYear(JsonElement element)

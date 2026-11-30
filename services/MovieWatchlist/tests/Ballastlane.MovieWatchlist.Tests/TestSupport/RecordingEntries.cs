@@ -9,7 +9,7 @@ internal sealed class RecordingEntries : IWatchlistRepository
     public bool Duplicate { get; init; }
     public Guid? ListedOwnerId { get; private set; }
     public IReadOnlyList<WatchlistEntry> ListedEntries { get; init; } = [];
-    public (Guid OwnerId, Guid Id, string Title, string Status, int? Year, string? Director)? Updated { get; private set; }
+    public (Guid OwnerId, Guid Id, string Title, string Status, int? Year, string? Director, string? PosterUrl)? Updated { get; private set; }
     public WatchlistEntry? UpdatedEntry { get; init; }
     public (Guid OwnerId, Guid Id)? Deleted { get; private set; }
     public bool DeletedResult { get; init; }
@@ -26,9 +26,9 @@ internal sealed class RecordingEntries : IWatchlistRepository
         return Task.FromResult(ListedEntries);
     }
 
-    public Task<WatchlistEntry?> UpdateAsync(Guid ownerId, Guid id, string title, string status, int? year, string? director, CancellationToken cancellationToken)
+    public Task<WatchlistEntry?> UpdateAsync(Guid ownerId, Guid id, string title, string status, int? year, string? director, string? posterUrl, CancellationToken cancellationToken)
     {
-        Updated = (ownerId, id, title, status, year, director);
+        Updated = (ownerId, id, title, status, year, director, posterUrl);
         return Task.FromResult(UpdatedEntry);
     }
 

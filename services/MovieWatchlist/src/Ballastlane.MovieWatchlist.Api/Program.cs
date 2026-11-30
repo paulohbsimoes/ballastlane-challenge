@@ -4,11 +4,13 @@ using Ballastlane.MovieWatchlist.Api.Swagger;
 using Ballastlane.MovieWatchlist.Api.UseCases.AddWatchlistEntry;
 using Ballastlane.MovieWatchlist.Api.UseCases.DeleteWatchlistEntry;
 using Ballastlane.MovieWatchlist.Api.UseCases.ListWatchlistEntries;
+using Ballastlane.MovieWatchlist.Api.UseCases.LookupMovieCover;
 using Ballastlane.MovieWatchlist.Api.UseCases.SearchMovies;
 using Ballastlane.MovieWatchlist.Api.UseCases.UpdateWatchlistEntry;
 using Ballastlane.MovieWatchlist.Application.UseCases.AddWatchlistEntry;
 using Ballastlane.MovieWatchlist.Application.UseCases.DeleteWatchlistEntry;
 using Ballastlane.MovieWatchlist.Application.UseCases.ListWatchlistEntries;
+using Ballastlane.MovieWatchlist.Application.UseCases.LookupMovieCover;
 using Ballastlane.MovieWatchlist.Application.UseCases.SearchMovies;
 using Ballastlane.MovieWatchlist.Application.UseCases.UpdateWatchlistEntry;
 using Ballastlane.MovieWatchlist.Infrastructure;
@@ -31,6 +33,7 @@ public class Program
         builder.Services.AddUpdateWatchlistEntryUseCase();
         builder.Services.AddDeleteWatchlistEntryUseCase();
         builder.Services.AddSearchMoviesUseCase();
+        builder.Services.AddLookupMovieCoverUseCase();
         var app = builder.Build();
         await app.Services.GetRequiredService<SqliteDatabase>().InitializeAsync();
         app.UseExceptionHandler();
@@ -46,6 +49,7 @@ public class Program
         watchlist.MapDeleteWatchlistEntryEndpoint();
         var movies = app.MapGroup("/api/movies").RequireAuthorization().WithTags("Movies");
         movies.MapSearchMoviesEndpoint();
+        movies.MapLookupMovieCoverEndpoint();
         await app.RunAsync();
     }
 }

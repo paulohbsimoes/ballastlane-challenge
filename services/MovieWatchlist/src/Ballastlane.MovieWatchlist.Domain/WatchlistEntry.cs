@@ -15,7 +15,7 @@ public sealed class WatchlistEntry
     public DateTimeOffset CreatedAt { get; }
     public int? Year { get; private set; }
     public string? Director { get; private set; }
-    public string? PosterUrl { get; }
+    public string? PosterUrl { get; private set; }
 
     private WatchlistEntry(
         Guid id,
@@ -62,16 +62,18 @@ public sealed class WatchlistEntry
         string? posterUrl = null) =>
         new(id, ownerId, title, status, imdbId, createdAt, year, director, posterUrl);
 
-    public void Update(string? title, string? status, int? year = null, string? director = null)
+    public void Update(string? title, string? status, int? year = null, string? director = null, string? posterUrl = null)
     {
         var normalizedTitle = NormalizeTitle(title);
         var validatedStatus = WatchlistStatus.Validate(status);
         var validatedYear = ValidateYear(year);
         var normalizedDirector = NormalizeDirector(director);
+        var validatedPosterUrl = ValidatePosterUrl(posterUrl);
         Title = normalizedTitle;
         Status = validatedStatus;
         Year = validatedYear;
         Director = normalizedDirector;
+        PosterUrl = validatedPosterUrl;
     }
 
     public static string NormalizeTitle(string? title)
