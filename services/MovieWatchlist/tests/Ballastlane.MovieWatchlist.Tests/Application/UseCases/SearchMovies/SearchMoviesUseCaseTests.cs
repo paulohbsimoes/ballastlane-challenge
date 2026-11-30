@@ -6,6 +6,36 @@ namespace Ballastlane.MovieWatchlist.Tests.Application.UseCases.SearchMovies;
 
 public sealed class SearchMoviesUseCaseTests
 {
+    [Theory]
+    [InlineData(MovieSearchFailure.ServiceUnavailable)]
+    [InlineData(MovieSearchFailure.Timeout)]
+    [InlineData(MovieSearchFailure.BadGateway)]
+    public async Task Provider_failure_is_preserved_instead_of_becoming_empty_success(MovieSearchFailure failure)
+    {
+        var provider = new RecordingMovieSearchProvider { Response = MovieSearchResult.Failed(failure) };
+
+        var result = await new SearchMoviesUseCase(provider).ExecuteAsync(new("Movie", "2"), default);
+
+        Assert.Equal(failure, result.Failure);
+        Assert.Null(result.Items);
+        Assert.Null(result.Errors);
+        Assert.Equal(2, result.Page);
+        Assert.Equal(0, result.TotalResults);
+    }
+
+    [Fact]
+    public async Task No_matches_is_an_empty_success()
+    {
+        var provider = new RecordingMovieSearchProvider { Response = MovieSearchResult.Success([], 0) };
+
+        var result = await new SearchMoviesUseCase(provider).ExecuteAsync(new("Movie", null), default);
+
+        Assert.Empty(result.Items!);
+        Assert.Null(result.Failure);
+        Assert.Null(result.Errors);
+        Assert.Equal(0, result.TotalResults);
+    }
+
     [Fact]
     public async Task Trims_title_defaults_page_to_1_and_propagates_cancellation_token()
     {
