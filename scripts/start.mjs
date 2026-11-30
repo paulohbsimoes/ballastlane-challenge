@@ -195,6 +195,12 @@ async function main() {
     pipePrefixed(child.stdout, prefix, (chunk) => process.stdout.write(chunk));
     pipePrefixed(child.stderr, prefix, (chunk) => process.stderr.write(chunk));
 
+    child.on('error', (error) => {
+      if (shuttingDown) return;
+      console.error(`\n[setup] Failed to start ${name}: ${error.message}`);
+      void shutdown(1);
+    });
+
     child.on('exit', (code, signal) => {
       if (shuttingDown) return;
       console.error(`\n[setup] ${name} exited unexpectedly (code=${code ?? 'null'}, signal=${signal ?? 'none'}).`);
