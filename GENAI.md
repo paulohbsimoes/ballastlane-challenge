@@ -14,3 +14,5 @@ Describe how you:
 ● Handled edge cases, authentication, or validations
     All that was decided in the first step when I was planning and creating the spec, AI gave me options, I evaluated what was
     the best ones for this particular demo, this was detailed into the plan and implemented as expected.
+
+All prompts used during this process can be found in [gen-ai-tools/docs/chat-prompts-fe74f0df.md](gen-ai-tools/docs/chat-prompts-fe74f0df.md).
