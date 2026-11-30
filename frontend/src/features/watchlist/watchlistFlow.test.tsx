@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +28,228 @@ function renderWatchlistApp() {
 describe('watchlist and movie search flows', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+  });
+
+  it.each([false, true])('keeps the catalog across mobile/desktop changes (request pending: %s)', async (pending) => {
+    const user = userEvent.setup();
+    const viewport = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', vi.fn(() => viewport));
+    let resolveSecondPage!: (response: Response) => void;
+    const secondPage = new Promise<Response>((resolve) => { resolveSecondPage = resolve; });
+    let searchSignal: AbortSignal | null | undefined;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/me')) {
+        return jsonResponse({ id: 'u1', email: 'demo@example.com' });
+      }
+      if (url.endsWith('/api/watchlist')) return jsonResponse([]);
+      if (url.includes('/api/movies/search')) {
+        if (url.includes('page=2')) {
+          searchSignal = init?.signal;
+          return secondPage;
+        }
+        return jsonResponse({
+          items: [{ title: 'The Matrix', imdbId: 'tt0133093' }], page: 1, totalResults: 12,
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    renderWatchlistApp();
+    await screen.findByText(/your watchlist is empty/i);
+    await user.click(screen.getByRole('button', { name: /\+ add movie/i }));
+    const mobile = within(screen.getByRole('dialog', { name: /add movies/i }));
+    await user.type(mobile.getByLabelText(/search movies/i), 'Matrix');
+    await user.click(mobile.getByRole('button', { name: /^search$/i }));
+    await mobile.findByText('The Matrix');
+    await user.click(mobile.getByRole('button', { name: /next/i }));
+
+    const completeSearch = async () => {
+      await act(async () => {
+        resolveSecondPage(jsonResponse({
+          items: [{ title: 'The Matrix Revolutions', imdbId: 'tt0242653' }],
+          page: 2, totalResults: 12,
+        }));
+      });
+    };
+    if (!pending) await completeSearch();
+
+    act(() => {
+      viewport.matches = true;
+      viewport.dispatchEvent(Object.assign(new Event('change'), { matches: true }));
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.style.overflow).not.toBe('hidden');
+    expect(searchSignal?.aborted).toBe(false);
+    if (pending) await completeSearch();
+
+    expect(await screen.findByText('The Matrix Revolutions')).toBeInTheDocument();
+    expect(screen.getByText('Page 2 of 2')).toBeInTheDocument();
+    expect(screen.getByLabelText(/search movies/i)).toHaveValue('Matrix');
+
+    act(() => {
+      viewport.matches = false;
+      viewport.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
+    });
+    await user.click(screen.getByRole('button', { name: /\+ add movie/i }));
+    const reopened = within(screen.getByRole('dialog', { name: /add movies/i }));
+    expect(reopened.getByLabelText(/search movies/i)).toHaveValue('Matrix');
+    expect(reopened.getByText('The Matrix Revolutions')).toBeInTheDocument();
+    expect(reopened.getByText('Page 2 of 2')).toBeInTheDocument();
+    expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes('/api/movies/search'))).toHaveLength(2);
+  });
+
+  it('keeps active tab and manual draft synced across mobile/desktop resizes', async () => {
+    const user = userEvent.setup();
+    const viewport = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', vi.fn(() => viewport));
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/me')) {
+        return jsonResponse({ id: 'u1', email: 'demo@example.com' });
+      }
+      if (url.endsWith('/api/watchlist')) return jsonResponse([]);
+      if (url.includes('/api/movies/search')) {
+        return jsonResponse({
+          items: [{ title: 'The Matrix', imdbId: 'tt0133093' }],
+          page: 1,
+          totalResults: 1,
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    renderWatchlistApp();
+    await screen.findByText(/your watchlist is empty/i);
+
+    // Desktop switches to Add Manually and starts typing a draft
+    await user.click(screen.getByRole('tab', { name: /add manually/i }));
+    await user.type(screen.getByLabelText(/movie title/i), 'Arrival');
+
+    // Resize to mobile and open drawer: should stay on Add Manually with draft preserved
+    act(() => {
+      viewport.matches = false;
+      viewport.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
+    });
+    await user.click(screen.getByRole('button', { name: /\+ add movie/i }));
+    const mobile = within(screen.getByRole('dialog', { name: /add movies/i }));
+    expect(mobile.getByRole('tab', { name: /add manually/i })).toHaveAttribute('aria-selected', 'true');
+    expect(mobile.getByLabelText(/movie title/i)).toHaveValue('Arrival');
+
+    // Switch back to Search Catalog in mobile drawer and run a search
+    await user.click(mobile.getByRole('tab', { name: /search catalog/i }));
+    await user.type(mobile.getByLabelText(/search movies/i), 'Matrix');
+    await user.click(mobile.getByRole('button', { name: /^search$/i }));
+    await mobile.findByText('The Matrix');
+
+    // Resize back to desktop: desktop must show Search Catalog with results (not stuck on Add Manually)
+    act(() => {
+      viewport.matches = true;
+      viewport.dispatchEvent(Object.assign(new Event('change'), { matches: true }));
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /search catalog/i })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('The Matrix')).toBeInTheDocument();
+  });
+
+  it('uses the 64rem desktop media query and closes drawer immediately if already desktop', async () => {
+    const user = userEvent.setup();
+    const viewport = Object.assign(new EventTarget(), { matches: true });
+    const matchMediaMock = vi.fn(() => viewport);
+    vi.stubGlobal('matchMedia', matchMediaMock);
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/me')) {
+        return jsonResponse({ id: 'u1', email: 'demo@example.com' });
+      }
+      if (url.endsWith('/api/watchlist')) return jsonResponse([]);
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    renderWatchlistApp();
+    await screen.findByText(/your watchlist is empty/i);
+
+    await user.click(screen.getByRole('button', { name: /\+ add movie/i }));
+    expect(matchMediaMock).toHaveBeenCalledWith('(min-width: 64rem)');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(document.body.style.overflow).not.toBe('hidden');
+  });
+
+  it('preserves in-flight search add loading state and add errors across resize', async () => {
+    const user = userEvent.setup();
+    const viewport = Object.assign(new EventTarget(), { matches: false });
+    vi.stubGlobal('matchMedia', vi.fn(() => viewport));
+
+    let resolveAdd!: (response: Response) => void;
+    const pendingAdd = new Promise<Response>((resolve) => {
+      resolveAdd = resolve;
+    });
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      if (url.endsWith('/api/auth/me')) {
+        return jsonResponse({ id: 'u1', email: 'demo@example.com' });
+      }
+      if (url.endsWith('/api/watchlist') && method === 'GET') {
+        return jsonResponse([]);
+      }
+      if (url.includes('/api/movies/search')) {
+        return jsonResponse({
+          items: [{ title: 'The Matrix', imdbId: 'tt0133093' }],
+          page: 1,
+          totalResults: 1,
+        });
+      }
+      if (url.endsWith('/api/watchlist') && method === 'POST') {
+        return pendingAdd;
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+
+    renderWatchlistApp();
+    await screen.findByText(/your watchlist is empty/i);
+
+    await user.click(screen.getByRole('button', { name: /\+ add movie/i }));
+    const mobile = within(screen.getByRole('dialog', { name: /add movies/i }));
+    await user.type(mobile.getByLabelText(/search movies/i), 'Matrix');
+    await user.click(mobile.getByRole('button', { name: /^search$/i }));
+    await mobile.findByText('The Matrix');
+
+    // Start adding from mobile drawer
+    await user.click(mobile.getByRole('button', { name: /^add$/i }));
+    expect(mobile.getByRole('button', { name: /adding/i })).toBeDisabled();
+
+    // Resize to desktop while add request is still in flight
+    act(() => {
+      viewport.matches = true;
+      viewport.dispatchEvent(Object.assign(new Event('change'), { matches: true }));
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /adding/i })).toBeDisabled();
+
+    // Fail the add request and ensure the error survives resizing back to mobile
+    await act(async () => {
+      resolveAdd(
+        jsonResponse(
+          { status: 500, title: 'Unable to save movie right now.' },
+          500,
+          'application/problem+json',
+        ),
+      );
+    });
+    expect(await screen.findByText(/unable to save movie right now/i)).toBeInTheDocument();
+
+    act(() => {
+      viewport.matches = false;
+      viewport.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
+    });
+    await user.click(screen.getByRole('button', { name: /\+ add movie/i }));
+    const reopened = within(screen.getByRole('dialog', { name: /add movies/i }));
+    expect(reopened.getByText(/unable to save movie right now/i)).toBeInTheDocument();
   });
 
   it('renders empty watchlist state and allows adding a manual movie offline', async () => {
@@ -61,7 +283,20 @@ describe('watchlist and movie search flows', () => {
 
     expect(await screen.findByText(/your watchlist is empty/i)).toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /add manually/i }));
+    const searchTab = screen.getByRole('tab', { name: /search catalog/i });
+    const manualTab = screen.getByRole('tab', { name: /add manually/i });
+    expect(screen.getByRole('search', { name: 'Search catalog' })).toBeInTheDocument();
+    expect(screen.getByRole('searchbox', { name: /search movies/i })).toHaveAttribute('name', 'title');
+    searchTab.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(manualTab).toHaveFocus();
+    expect(manualTab).toHaveAttribute('aria-selected', 'true');
+    expect(searchTab).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByRole('tabpanel', { name: /add manually/i })).toHaveAttribute('id', manualTab.getAttribute('aria-controls'));
+    await user.keyboard('{Home}');
+    expect(searchTab).toHaveFocus();
+    await user.keyboard('{End}');
+    expect(manualTab).toHaveFocus();
     await user.type(screen.getByLabelText(/movie title/i), '  Arrival  ');
     await user.click(screen.getByRole('button', { name: /add to watchlist/i }));
 

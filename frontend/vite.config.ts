@@ -1,7 +1,6 @@
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '');
@@ -9,7 +8,7 @@ export default defineConfig(({ mode }) => {
   const watchlistProxyTarget = env.VITE_DEV_WATCHLIST_PROXY_TARGET || 'http://localhost:5269';
 
   return {
-    plugins: [react(), tailwindcss()],
+    plugins: [react()],
     server: {
       port: 5173,
       proxy: {

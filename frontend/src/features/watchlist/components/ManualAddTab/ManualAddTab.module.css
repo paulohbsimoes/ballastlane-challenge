@@ -1,0 +1,15 @@
+@layer components {
+  .fields > :not(:last-child) {
+    margin-block-end: 1rem;
+  }
+
+  .description {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    color: var(--color-slate-500);
+  }
+
+  .submitButton {
+    width: 100%;
+  }
+}

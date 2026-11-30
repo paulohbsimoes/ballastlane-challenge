@@ -1,0 +1,67 @@
+@layer components {
+  .page {
+    display: flex;
+    min-height: 100vh;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--color-slate-50);
+    padding-inline: 1rem;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 28rem;
+    border-radius: 1rem;
+    border-width: 1px;
+    border-color: var(--color-slate-200);
+    background-color: #fff;
+    padding: 2rem;
+    text-align: center;
+    box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  }
+
+  .eyebrow {
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--color-indigo-600);
+    text-transform: uppercase;
+  }
+
+  .title {
+    margin-top: 0.5rem;
+    font-size: 1.25rem;
+    line-height: 1.75rem;
+    font-weight: 700;
+    color: var(--color-slate-900);
+  }
+
+  .description {
+    margin-top: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--color-slate-600);
+  }
+
+  .homeLink {
+    margin-top: 1.5rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+    background-color: var(--color-indigo-600);
+    padding-inline: 1rem;
+    padding-block: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 500;
+    color: #fff;
+  }
+
+  @media (hover: hover) {
+    .homeLink:hover {
+      background-color: var(--color-indigo-700);
+    }
+  }
+}

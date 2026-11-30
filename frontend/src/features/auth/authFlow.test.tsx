@@ -2,10 +2,10 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { GuestOnlyRoute } from './components/GuestOnlyRoute';
-import { ProtectedRoute } from './components/ProtectedRoute';
-import { LoginPage } from './pages/LoginPage';
-import { RegisterPage } from './pages/RegisterPage';
+import { GuestOnlyRoute } from './components/GuestOnlyRoute/GuestOnlyRoute';
+import { ProtectedRoute } from './components/ProtectedRoute/ProtectedRoute';
+import { LoginPage } from './pages/LoginPage/LoginPage';
+import { RegisterPage } from './pages/RegisterPage/RegisterPage';
 import { AuthProvider } from './state/AuthContext';
 import { tokenStorage } from './state/tokenStorage';
 import { useAuth } from './state/useAuth';
@@ -49,6 +49,24 @@ function renderAuthApp(initialRoute: string) {
 }
 
 describe('auth flows', () => {
+  it.each(['/login', '/register'])('uses semantic credential fields on %s', (route) => {
+    renderAuthApp(route);
+    expect(screen.getByRole('form', { name: route === '/login' ? 'Sign in' : 'Create account' })).toBeInTheDocument();
+    const email = screen.getByRole('textbox', { name: 'Email' });
+    expect(email).toHaveAttribute('type', 'email');
+    expect(email).toHaveAttribute('name', 'email');
+    expect(email).toBeRequired();
+    const password = screen.getByLabelText('Password');
+    expect(password).toHaveAttribute('type', 'password');
+    expect(password).toHaveAttribute('name', 'password');
+    expect(password).toHaveAttribute('autocomplete', route === '/login' ? 'current-password' : 'new-password');
+    expect(password).toBeRequired();
+    if (route === '/register') {
+      expect(screen.getByLabelText('Confirm password')).toHaveAttribute('type', 'password');
+      expect(screen.getByLabelText('Confirm password')).toBeRequired();
+    }
+  });
+
   afterEach(() => {
     vi.restoreAllMocks();
   });

@@ -18,10 +18,13 @@ export interface MovieSearchError {
   message: string;
 }
 
+export type MovieSearchState = ReturnType<typeof useMovieSearch>;
+
 export function useMovieSearch() {
   const { handleUnauthorized } = useAuth();
   const api = useMemo(() => createMovieSearchApi(handleUnauthorized), [handleUnauthorized]);
 
+  const [queryInput, setQueryInput] = useState('');
   const [lastQuery, setLastQuery] = useState('');
   const [results, setResults] = useState<MovieSearchResponse | null>(null);
   const [isSearching, setIsSearching] = useState(false);
@@ -122,6 +125,8 @@ export function useMovieSearch() {
   }, []);
 
   return {
+    queryInput,
+    setQueryInput,
     lastQuery,
     results,
     isSearching,

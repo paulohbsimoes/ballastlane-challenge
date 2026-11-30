@@ -1,0 +1,30 @@
+@layer components {
+  .layout {
+    display: grid;
+    align-items: flex-start;
+    gap: 1.5rem;
+  }
+
+  @media (min-width: 64rem) {
+    .layout {
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+    }
+  }
+
+  .addPanel {
+    display: none;
+  }
+
+  @media (min-width: 64rem) {
+    .addPanel {
+      grid-column: span 5 / span 5;
+      display: block;
+    }
+  }
+
+  @media (min-width: 64rem) {
+    .watchlist {
+      grid-column: span 7 / span 7;
+    }
+  }
+}

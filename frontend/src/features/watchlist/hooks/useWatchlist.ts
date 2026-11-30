@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { ToastMessage } from '../../../components/ui/Toast';
+import type { ToastMessage } from '../../../components/ui/Toast/Toast';
 import { ApiError } from '../../../lib/http/apiError';
 import { useAuth } from '../../auth/state/useAuth';
 import { createWatchlistApi } from '../api/watchlistApi';

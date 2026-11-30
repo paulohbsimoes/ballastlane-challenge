@@ -1,0 +1,96 @@
+@layer components {
+  .layout {
+    min-height: 100vh;
+    background-color: var(--color-slate-50);
+  }
+
+  .header {
+    border-bottom-width: 1px;
+    border-color: var(--color-slate-200);
+    background-color: #fff;
+  }
+
+  .headerContent {
+    margin-inline: auto;
+    display: flex;
+    max-width: 72rem;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-inline: 1rem;
+    padding-block: 0.875rem;
+  }
+
+  @media (min-width: 40rem) {
+    .headerContent {
+      padding-inline: 1.5rem;
+    }
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 0.625rem;
+  }
+
+  .logo {
+    display: flex;
+    height: 2rem;
+    width: 2rem;
+    align-items: center;
+    justify-content: center;
+    border-radius: 0.5rem;
+    background-color: var(--color-indigo-600);
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  .title {
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    color: var(--color-slate-900);
+  }
+
+  @media (min-width: 40rem) {
+    .title {
+      font-size: 1rem;
+      line-height: 1.5rem;
+    }
+  }
+
+  .account {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+  }
+
+  .email {
+    display: none;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+    color: var(--color-slate-600);
+  }
+
+  @media (min-width: 40rem) {
+    .email {
+      display: inline;
+    }
+  }
+
+  .main {
+    margin-inline: auto;
+    max-width: 72rem;
+    padding-inline: 1rem;
+    padding-block: 1.5rem;
+  }
+
+  @media (min-width: 40rem) {
+    .main {
+      padding-inline: 1.5rem;
+    }
+  }
+}

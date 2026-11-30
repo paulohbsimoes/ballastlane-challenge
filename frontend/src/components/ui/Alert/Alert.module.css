@@ -1,0 +1,58 @@
+@layer ui {
+  .info {
+    border-color: var(--color-indigo-200);
+    background-color: var(--color-indigo-50);
+    color: var(--color-indigo-900);
+  }
+
+  .success {
+    border-color: var(--color-emerald-200);
+    background-color: var(--color-emerald-50);
+    color: var(--color-emerald-900);
+  }
+
+  .warning {
+    border-color: var(--color-amber-200);
+    background-color: var(--color-amber-50);
+    color: var(--color-amber-950);
+  }
+
+  .error {
+    border-color: var(--color-rose-200);
+    background-color: var(--color-rose-50);
+    color: var(--color-rose-900);
+  }
+
+  .alert {
+    border-radius: 0.5rem;
+    border-width: 1px;
+    padding-inline: 1rem;
+    padding-block: 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.25rem;
+  }
+
+  .content {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 0.75rem;
+  }
+
+  .message {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .message > :not(:last-child) {
+    margin-block-end: 0.25rem;
+  }
+
+  .title {
+    font-weight: 600;
+  }
+
+  .action {
+    flex-shrink: 0;
+  }
+}

@@ -1,0 +1,38 @@
+@layer ui {
+  .neutral {
+    background-color: var(--color-slate-100);
+    color: var(--color-slate-700);
+    --ring-color: var(--color-slate-200);
+  }
+
+  .planned {
+    background-color: var(--color-indigo-50);
+    color: var(--color-indigo-700);
+    --ring-color: var(--color-indigo-200);
+  }
+
+  .watched {
+    background-color: var(--color-emerald-50);
+    color: var(--color-emerald-700);
+    --ring-color: var(--color-emerald-200);
+  }
+
+  .imdb {
+    background-color: var(--color-amber-50);
+    color: var(--color-amber-800);
+    --ring-color: var(--color-amber-200);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    white-space: nowrap;
+    border-radius: 9999px;
+    padding-inline: 0.625rem;
+    padding-block: 0.125rem;
+    font-size: 0.75rem;
+    line-height: 1rem;
+    font-weight: 500;
+    box-shadow: inset 0 0 0 1px var(--ring-color, currentColor);
+  }
+}
