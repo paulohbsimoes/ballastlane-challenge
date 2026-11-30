@@ -49,9 +49,9 @@ else {
 }
 
 $seedMovies = @(
-    @{ title = "The Matrix"; imdbId = "tt0133093"; year = 1999; director = $null; status = "watched" },
-    @{ title = "Inception"; imdbId = "tt1375666"; year = 2010; director = $null; status = "watched" },
-    @{ title = "Interstellar"; imdbId = "tt0816692"; year = 2014; director = $null; status = "planned" },
+    @{ title = "The Matrix"; imdbId = "tt0133093"; year = 1999; director = "Lana Wachowski, Lilly Wachowski"; status = "watched" },
+    @{ title = "Inception"; imdbId = "tt1375666"; year = 2010; director = "Christopher Nolan"; status = "watched" },
+    @{ title = "Interstellar"; imdbId = "tt0816692"; year = 2014; director = "Christopher Nolan"; status = "planned" },
     @{ title = "Arrival"; imdbId = $null; year = 2016; director = "Denis Villeneuve"; status = "planned" },
     @{ title = "Spirited Away"; imdbId = $null; year = 2001; director = "Hayao Miyazaki"; status = "watched" }
 )
