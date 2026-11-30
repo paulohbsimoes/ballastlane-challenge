@@ -49,6 +49,17 @@ describe('httpClient', () => {
     expect(result).toBeUndefined();
   });
 
+  it('returns undefined for 200 responses with an empty or whitespace body', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('   ', { status: 200 }));
+    const client = createHttpClient({
+      baseUrl: '',
+      fetchImpl: fetchMock,
+    });
+
+    const result = await client.request<void>('/api/ping', { method: 'GET' });
+    expect(result).toBeUndefined();
+  });
+
   it('parses AuthApi detail-based ProblemDetails into ApiError', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       jsonResponse(

@@ -33,6 +33,17 @@ describe('auth validation', () => {
       confirmPassword: ' my passphrase ',
     });
     expect(Object.keys(valid)).toHaveLength(0);
+
+    const invalidAll = validateRegisterForm({
+      email: 'bad-email',
+      password: 'short',
+      confirmPassword: 'mismatch',
+    });
+    expect(invalidAll).toMatchObject({
+      email: expect.any(String),
+      password: expect.any(String),
+      confirmPassword: expect.any(String),
+    });
   });
 
   it('validates login form without trimming password', () => {

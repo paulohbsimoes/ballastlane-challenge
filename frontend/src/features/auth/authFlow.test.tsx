@@ -6,6 +6,7 @@ import { GuestOnlyRoute } from './components/GuestOnlyRoute/GuestOnlyRoute';
 import { ProtectedRoute } from './components/ProtectedRoute/ProtectedRoute';
 import { LoginPage } from './pages/LoginPage/LoginPage';
 import { RegisterPage } from './pages/RegisterPage/RegisterPage';
+import { AuthContext, type AuthContextValue } from './state/authContextObject';
 import { AuthProvider } from './state/AuthContext';
 import { tokenStorage } from './state/tokenStorage';
 import { useAuth } from './state/useAuth';
@@ -227,5 +228,113 @@ describe('auth flows', () => {
     await waitFor(() => {
       expect(screen.getByText('Signed in as recovered@example.com')).toBeInTheDocument();
     });
+  });
+
+  it('validates login fields, clears errors while typing, and handles unexpected errors', async () => {
+    const user = userEvent.setup();
+    const failingAuth: AuthContextValue = {
+      status: 'unauthenticated',
+      user: null,
+      notice: null,
+      bootstrapError: null,
+      login: vi.fn().mockRejectedValue(new Error('unexpected failure')),
+      register: vi.fn().mockResolvedValue({ autoSignedIn: true }),
+      logout: vi.fn(),
+      handleUnauthorized: vi.fn(),
+      retryBootstrap: vi.fn().mockResolvedValue(undefined),
+      clearNotice: vi.fn(),
+    };
+
+    render(
+      <MemoryRouter initialEntries={['/login']}>
+        <AuthContext.Provider value={failingAuth}>
+          <Routes>
+            <Route path="/login" element={<LoginPage />} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /sign in/i }));
+    expect(screen.getByText('Email is required.')).toBeInTheDocument();
+    expect(screen.getByText('Password is required.')).toBeInTheDocument();
+    expect(failingAuth.login).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText(/email/i), 'person@example.com');
+    expect(screen.queryByText('Email is required.')).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/^password$/i), 'valid passphrase');
+    expect(screen.queryByText('Password is required.')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /sign in/i }));
+    expect(await screen.findByText('Unable to sign in right now. Please try again.')).toBeInTheDocument();
+  });
+
+  it('validates register fields, clears errors while typing, supports Sign in instead link, and handles unexpected errors', async () => {
+    const user = userEvent.setup();
+    const failingAuth: AuthContextValue = {
+      status: 'unauthenticated',
+      user: null,
+      notice: null,
+      bootstrapError: null,
+      login: vi.fn().mockResolvedValue(undefined),
+      register: vi.fn().mockRejectedValue(new Error('boom')),
+      logout: vi.fn(),
+      handleUnauthorized: vi.fn(),
+      retryBootstrap: vi.fn().mockResolvedValue(undefined),
+      clearNotice: vi.fn(),
+    };
+
+    const { unmount } = render(
+      <MemoryRouter initialEntries={['/register']}>
+        <AuthContext.Provider value={failingAuth}>
+          <Routes>
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/login" element={<LoginPage />} />
+          </Routes>
+        </AuthContext.Provider>
+      </MemoryRouter>,
+    );
+
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+    expect(screen.getByText('Email is required.')).toBeInTheDocument();
+    expect(screen.getByText(/password must be between 12 and 128 characters/i)).toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/email/i), 'new@example.com');
+    expect(screen.queryByText('Email is required.')).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/^password$/i), 'a very strong passphrase');
+    expect(screen.queryByText(/password must be between 12 and 128 characters/i)).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText(/confirm password/i), 'different');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+    expect(screen.getByText('Passwords do not match.')).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/confirm password/i));
+    await user.type(screen.getByLabelText(/confirm password/i), 'a very strong passphrase');
+    expect(screen.queryByText('Passwords do not match.')).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+    expect(await screen.findByText('Unable to create your account right now. Please try again.')).toBeInTheDocument();
+
+    unmount();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse(
+        { status: 409, title: 'Conflict', detail: 'An account with this email already exists.' },
+        409,
+        'application/problem+json',
+      ),
+    );
+    renderAuthApp('/register');
+    await user.type(screen.getByLabelText(/email/i), '  Duplicate@Example.com  ');
+    await user.type(screen.getByLabelText(/^password$/i), 'a very strong passphrase');
+    await user.type(screen.getByLabelText(/confirm password/i), 'a very strong passphrase');
+    await user.click(screen.getByRole('button', { name: /create account/i }));
+
+    const signInInstead = await screen.findByRole('link', { name: /sign in instead/i });
+    await user.click(signInInstead);
+    expect(await screen.findByRole('heading', { name: /sign in to your account/i })).toBeInTheDocument();
+    expect(screen.getByLabelText(/email/i)).toHaveValue('duplicate@example.com');
   });
 });

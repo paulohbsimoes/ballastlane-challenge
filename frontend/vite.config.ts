@@ -32,6 +32,23 @@ export default defineConfig(({ mode }) => {
       setupFiles: './src/test/setup.ts',
       css: false,
       clearMocks: true,
+      coverage: {
+        provider: 'v8',
+        reporter: ['text', 'html', 'lcov'],
+        include: ['src/**/*.{ts,tsx}'],
+        exclude: [
+          'src/main.tsx',
+          'src/vite-env.d.ts',
+          'src/test/**',
+          'src/**/*.test.{ts,tsx}',
+          'src/**/types.ts',
+        ],
+        thresholds: {
+          statements: 90,
+          lines: 90,
+          branches: 85,
+        },
+      },
     },
   };
 });

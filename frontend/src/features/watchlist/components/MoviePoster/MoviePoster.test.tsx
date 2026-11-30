@@ -64,4 +64,19 @@ describe('MoviePoster', () => {
     fireEvent.error(img);
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
+
+  it('uses fallback label when title is omitted and closes lightbox if full image errors', async () => {
+    const user = userEvent.setup();
+    render(<MoviePoster posterUrl="https://example.com/poster.jpg" />);
+
+    const trigger = screen.getByRole('button', { name: /view movie poster/i });
+    await user.click(trigger);
+
+    const dialog = screen.getByRole('dialog', { name: 'Movie poster' });
+    const lightboxImg = dialog.querySelector('img')!;
+    fireEvent.error(lightboxImg);
+
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /view movie poster/i })).not.toBeInTheDocument();
+  });
 });

@@ -47,9 +47,13 @@ describe('ConfirmDialog', () => {
 
     await user.keyboard('{Escape}');
     expect(onCancel).toHaveBeenCalledTimes(2);
+
+    const backdrop = dialog.parentElement!;
+    await user.click(backdrop);
+    expect(onCancel).toHaveBeenCalledTimes(3);
   });
 
-  it('disables buttons and ignores Escape while busy', async () => {
+  it('disables buttons and ignores Escape and backdrop clicks while busy', async () => {
     const user = userEvent.setup();
     const onCancel = vi.fn();
 
@@ -69,6 +73,8 @@ describe('ConfirmDialog', () => {
     expect(screen.getByRole('button', { name: 'Removing...' })).toBeDisabled();
 
     await user.keyboard('{Escape}');
+    const backdrop = screen.getByRole('dialog').parentElement!;
+    await user.click(backdrop);
     expect(onCancel).not.toHaveBeenCalled();
   });
 });
