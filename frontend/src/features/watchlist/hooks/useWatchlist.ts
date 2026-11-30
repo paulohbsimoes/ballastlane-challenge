@@ -115,6 +115,9 @@ export function useWatchlist() {
         const created = await api.add({
           title: normalizedTitle,
           imdbId: request.imdbId ?? undefined,
+          year: request.year ?? undefined,
+          director: request.director ? request.director.trim() || undefined : undefined,
+          posterUrl: request.posterUrl ?? undefined,
         });
         setEntries((prev) => [...prev, created]);
         showToast('success', `Added "${created.title}" to your watchlist.`);
@@ -139,6 +142,8 @@ export function useWatchlist() {
         const updated = await api.update(id, {
           title: normalizeMovieTitle(request.title),
           status: request.status,
+          year: request.year ?? null,
+          director: request.director ? request.director.trim() || null : null,
         });
         setEntries((prev) => prev.map((entry) => (entry.id === id ? updated : entry)));
         return updated;
@@ -155,7 +160,12 @@ export function useWatchlist() {
         if (error instanceof ApiError && error.status !== 401) {
           setActionError({
             variant: 'error',
-            message: error.firstFieldError('title') ?? error.firstFieldError('status') ?? error.message,
+            message:
+              error.firstFieldError('title') ??
+              error.firstFieldError('status') ??
+              error.firstFieldError('year') ??
+              error.firstFieldError('director') ??
+              error.message,
           });
         }
         throw error;

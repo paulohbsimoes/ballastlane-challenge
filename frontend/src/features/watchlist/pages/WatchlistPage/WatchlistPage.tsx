@@ -1,13 +1,17 @@
 import styles from './WatchlistPage.module.css';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Toast } from '../../../../components/ui/Toast/Toast';
 import { ApiError } from '../../../../lib/http/apiError';
-import { AddMovieDrawer } from '../../components/AddMovieDrawer/AddMovieDrawer';
+import {
+  AddMovieDrawer,
+  DESKTOP_MEDIA_QUERY,
+} from '../../components/AddMovieDrawer/AddMovieDrawer';
 import {
   AddMoviePanel,
   type AddMode,
   type AddMovieSharedProps,
 } from '../../components/AddMoviePanel/AddMoviePanel';
+import type { ManualAddPayload, ManualMovieDraft } from '../../components/ManualAddTab/ManualAddTab';
 import { WatchlistPanel } from '../../components/WatchlistPanel/WatchlistPanel';
 import { useWatchlist } from '../../hooks/useWatchlist';
 import { useMovieSearch } from '../../hooks/useMovieSearch';
@@ -32,9 +36,43 @@ export function WatchlistPage() {
 
   const [isAddDrawerOpen, setIsAddDrawerOpen] = useState(false);
   const [activeAddTab, setActiveAddTab] = useState<AddMode>('search');
-  const [manualTitle, setManualTitle] = useState('');
+  const [manualDraft, setManualDraft] = useState<ManualMovieDraft>({
+    title: '',
+    year: '',
+    director: '',
+  });
   const [addingImdbIds, setAddingImdbIds] = useState<Set<string>>(() => new Set());
   const [searchAddError, setSearchAddError] = useState<string | null>(null);
+
+  const hasActiveCatalogSearch =
+    activeAddTab === 'search' &&
+    (movieSearch.queryInput.trim().length > 0 ||
+      movieSearch.results !== null ||
+      movieSearch.isSearching ||
+      movieSearch.error !== null);
+
+  const hasActiveCatalogSearchRef = useRef(hasActiveCatalogSearch);
+  useEffect(() => {
+    hasActiveCatalogSearchRef.current = hasActiveCatalogSearch;
+  }, [hasActiveCatalogSearch]);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') {
+      return;
+    }
+
+    const mediaQuery = window.matchMedia(DESKTOP_MEDIA_QUERY);
+    const handleViewportChange = (event: MediaQueryListEvent) => {
+      if (!event.matches && hasActiveCatalogSearchRef.current) {
+        setIsAddDrawerOpen(true);
+      }
+    };
+
+    mediaQuery.addEventListener('change', handleViewportChange);
+    return () => {
+      mediaQuery.removeEventListener('change', handleViewportChange);
+    };
+  }, []);
 
   const trackedImdbIds = useMemo(() => {
     const ids = new Set<string>();
@@ -59,7 +97,13 @@ export function WatchlistPage() {
         return next;
       });
       try {
-        await addEntry({ title: item.title, imdbId: item.imdbId });
+        await addEntry({
+          title: item.title,
+          imdbId: item.imdbId,
+          year: item.year,
+          director: item.director,
+          posterUrl: item.posterUrl,
+        });
       } catch (err) {
         if (err instanceof ApiError && err.status !== 401 && err.status !== 409) {
           setSearchAddError(err.message);
@@ -76,8 +120,12 @@ export function WatchlistPage() {
   );
 
   const handleAddManual = useCallback(
-    async (title: string) => {
-      await addEntry({ title });
+    async (payload: ManualAddPayload) => {
+      await addEntry({
+        title: payload.title,
+        year: payload.year,
+        director: payload.director,
+      });
     },
     [addEntry],
   );
@@ -101,8 +149,8 @@ export function WatchlistPage() {
     movieSearch,
     activeTab: activeAddTab,
     onActiveTabChange: setActiveAddTab,
-    manualTitle,
-    onManualTitleChange: setManualTitle,
+    manualDraft,
+    onManualDraftChange: setManualDraft,
     addingImdbIds,
     searchAddError,
     onClearSearchAddError: handleClearSearchAddError,
@@ -115,7 +163,7 @@ export function WatchlistPage() {
     <>
       <div className={styles.layout}>
         <div className={styles.addPanel}>
-          <AddMoviePanel {...addMovieProps} />
+          {!isAddDrawerOpen ? <AddMoviePanel {...addMovieProps} /> : null}
         </div>
         <div className={styles.watchlist}>
           <WatchlistPanel

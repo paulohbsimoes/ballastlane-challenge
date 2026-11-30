@@ -2,7 +2,7 @@ import styles from './AddMovieDrawer.module.css';
 import { useEffect, useId, useRef } from 'react';
 import { AddMoviePanel, type AddMovieSharedProps } from '../AddMoviePanel/AddMoviePanel';
 
-const DESKTOP_MEDIA_QUERY = '(min-width: 64rem)';
+export const DESKTOP_MEDIA_QUERY = '(min-width: 64rem)';
 
 interface AddMovieDrawerProps extends AddMovieSharedProps {
   open: boolean;

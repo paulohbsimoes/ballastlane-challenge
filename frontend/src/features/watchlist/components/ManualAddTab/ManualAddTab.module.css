@@ -9,6 +9,17 @@
     color: var(--color-slate-500);
   }
 
+  .metaFields {
+    display: grid;
+    gap: 0.75rem;
+  }
+
+  @media (min-width: 28rem) {
+    .metaFields {
+      grid-template-columns: 7rem minmax(0, 1fr);
+    }
+  }
+
   .submitButton {
     width: 100%;
   }

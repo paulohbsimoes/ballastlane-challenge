@@ -4,7 +4,14 @@ import { Badge } from '../../../../components/ui/Badge/Badge';
 import { Button } from '../../../../components/ui/Button/Button';
 import { Input } from '../../../../components/ui/Input/Input';
 import type { UpdateWatchlistEntryRequest, WatchlistEntry, WatchlistStatus } from '../../model/types';
-import { validateMovieTitle } from '../../model/validation';
+import {
+  normalizeMovieDirector,
+  parseMovieYear,
+  validateMovieDirector,
+  validateMovieTitle,
+  validateMovieYear,
+} from '../../model/validation';
+import { MoviePoster } from '../MoviePoster/MoviePoster';
 
 interface WatchlistItemRowProps {
   entry: WatchlistEntry;
@@ -28,18 +35,31 @@ function WatchlistEditForm({ entry, isBusy, onCancelEdit, onSaveEdit }: Watchlis
   const statusSelectId = useId();
   const [editTitle, setEditTitle] = useState(entry.title);
   const [editStatus, setEditStatus] = useState<WatchlistStatus>(entry.status);
+  const [editYear, setEditYear] = useState(entry.year !== null ? String(entry.year) : '');
+  const [editDirector, setEditDirector] = useState(entry.director ?? '');
   const [titleError, setTitleError] = useState<string | undefined>();
+  const [yearError, setYearError] = useState<string | undefined>();
+  const [directorError, setDirectorError] = useState<string | undefined>();
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const validationError = validateMovieTitle(editTitle);
-    setTitleError(validationError);
-    if (validationError) {
+    const nextTitleError = validateMovieTitle(editTitle);
+    const nextYearError = validateMovieYear(editYear);
+    const nextDirectorError = validateMovieDirector(editDirector);
+    setTitleError(nextTitleError);
+    setYearError(nextYearError);
+    setDirectorError(nextDirectorError);
+    if (nextTitleError || nextYearError || nextDirectorError) {
       return;
     }
 
     try {
-      await onSaveEdit(entry.id, { title: editTitle, status: editStatus });
+      await onSaveEdit(entry.id, {
+        title: editTitle,
+        status: editStatus,
+        year: parseMovieYear(editYear),
+        director: normalizeMovieDirector(editDirector),
+      });
       onCancelEdit();
     } catch {
       // Error feedback is displayed by useWatchlist; keep editor open so user can adjust.
@@ -92,6 +112,42 @@ function WatchlistEditForm({ entry, isBusy, onCancelEdit, onSaveEdit }: Watchlis
           </div>
         </div>
 
+        <div className={styles.editMetaFields}>
+          <Input
+            label="Year"
+            type="text"
+            inputMode="numeric"
+            name="year"
+            placeholder="e.g. 1999"
+            value={editYear}
+            error={yearError}
+            disabled={isBusy}
+            onChange={(event) => {
+              setEditYear(event.target.value);
+              if (yearError) {
+                setYearError(undefined);
+              }
+            }}
+          />
+          <div className={styles.directorField}>
+            <Input
+              label="Director"
+              type="text"
+              name="director"
+              placeholder="e.g. Denis Villeneuve"
+              value={editDirector}
+              error={directorError}
+              disabled={isBusy}
+              onChange={(event) => {
+                setEditDirector(event.target.value);
+                if (directorError) {
+                  setDirectorError(undefined);
+                }
+              }}
+            />
+          </div>
+        </div>
+
         <div className={styles.editFooter}>
           <div className={styles.source}>
             {entry.imdbId ? `IMDb ID: ${entry.imdbId} (immutable)` : 'Manual entry'}
@@ -134,30 +190,18 @@ export function WatchlistItemRow({
   }
 
   const nextStatus: WatchlistStatus = entry.status === 'planned' ? 'watched' : 'planned';
+  const subtitleParts: string[] = [];
+  if (entry.year !== null) {
+    subtitleParts.push(String(entry.year));
+  }
+  if (entry.director) {
+    subtitleParts.push(`Directed by ${entry.director}`);
+  }
 
   return (
     <li className={styles.row}>
       <div className={styles.content}>
-        <button
-          type="button"
-          disabled={isBusy}
-          aria-label={`Mark ${entry.title} as ${nextStatus}`}
-          title={`Click to mark as ${nextStatus}`}
-          onClick={() => void onToggleStatus(entry)}
-          className={`${styles.statusButton} ${
-            entry.status === 'watched'
-              ? styles.watched
-              : styles.planned
-          }`}
-        >
-          <span
-            aria-hidden="true"
-            className={`${styles.statusDot} ${
-              entry.status === 'watched' ? styles.watchedDot : styles.plannedDot
-            }`}
-          />
-          {entry.status === 'watched' ? 'Watched' : 'Planned'}
-        </button>
+        <MoviePoster posterUrl={entry.posterUrl} />
 
         <div className={styles.details}>
           <p
@@ -167,7 +211,30 @@ export function WatchlistItemRow({
           >
             {entry.title}
           </p>
+          {subtitleParts.length > 0 ? (
+            <p className={styles.subtitle}>{subtitleParts.join(' · ')}</p>
+          ) : null}
           <div className={styles.metadata}>
+            <button
+              type="button"
+              disabled={isBusy}
+              aria-label={`Mark ${entry.title} as ${nextStatus}`}
+              title={`Click to mark as ${nextStatus}`}
+              onClick={() => void onToggleStatus(entry)}
+              className={`${styles.statusButton} ${
+                entry.status === 'watched'
+                  ? styles.watched
+                  : styles.planned
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`${styles.statusDot} ${
+                  entry.status === 'watched' ? styles.watchedDot : styles.plannedDot
+                }`}
+              />
+              {entry.status === 'watched' ? 'Watched' : 'Planned'}
+            </button>
             {entry.imdbId ? (
               <a
                 href={`https://www.imdb.com/title/${entry.imdbId}/`}

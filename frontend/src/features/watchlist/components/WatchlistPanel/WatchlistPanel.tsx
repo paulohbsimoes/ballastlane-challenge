@@ -62,8 +62,13 @@ export function WatchlistPanel({
       if (statusFilter !== 'all' && entry.status !== statusFilter) {
         return false;
       }
-      if (normalizedFilter && !entry.title.toLowerCase().includes(normalizedFilter)) {
-        return false;
+      if (normalizedFilter) {
+        const matchesTitle = entry.title.toLowerCase().includes(normalizedFilter);
+        const matchesDirector = entry.director?.toLowerCase().includes(normalizedFilter) ?? false;
+        const matchesYear = entry.year !== null && String(entry.year).includes(normalizedFilter);
+        if (!matchesTitle && !matchesDirector && !matchesYear) {
+          return false;
+        }
       }
       return true;
     });
@@ -72,7 +77,12 @@ export function WatchlistPanel({
   async function handleToggleStatus(entry: WatchlistEntry) {
     const nextStatus = entry.status === 'planned' ? 'watched' : 'planned';
     try {
-      await onUpdate(entry.id, { title: entry.title, status: nextStatus });
+      await onUpdate(entry.id, {
+        title: entry.title,
+        status: nextStatus,
+        year: entry.year,
+        director: entry.director,
+      });
     } catch {
       // Error feedback and 401 session-expiry redirects are handled by useWatchlist/AuthContext.
     }
@@ -124,7 +134,7 @@ export function WatchlistPanel({
               type="search"
               name="filter"
               hideLabel
-              placeholder="Filter your movies by title..."
+              placeholder="Filter by title, director, or year..."
               value={textFilter}
               onChange={(event) => setTextFilter(event.target.value)}
             />

@@ -143,9 +143,20 @@
     color: var(--color-slate-900);
   }
 
+  .subtitle {
+    margin-top: 0.125rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.75rem;
+    line-height: 1.125rem;
+    color: var(--color-slate-600);
+  }
+
   .metadata {
     margin-top: 0.25rem;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.5rem;
   }

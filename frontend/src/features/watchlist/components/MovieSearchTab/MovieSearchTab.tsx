@@ -7,6 +7,7 @@ import { Input } from '../../../../components/ui/Input/Input';
 import { Spinner } from '../../../../components/ui/Spinner/Spinner';
 import type { MovieSearchState } from '../../hooks/useMovieSearch';
 import type { MovieSearchItem } from '../../model/types';
+import { MoviePoster } from '../MoviePoster/MoviePoster';
 
 const PAGE_SIZE = 10;
 const MAX_PAGE = 100;
@@ -156,14 +157,25 @@ export function MovieSearchTab({
             {results.items.map((item) => {
               const isTracked = trackedImdbIds.has(item.imdbId);
               const isAdding = addingImdbIds.has(item.imdbId);
+              const subtitleParts: string[] = [];
+              if (item.year !== null) {
+                subtitleParts.push(String(item.year));
+              }
+              if (item.director) {
+                subtitleParts.push(`Directed by ${item.director}`);
+              }
 
               return (
                 <li
                   key={item.imdbId}
                   className={styles.result}
                 >
+                  <MoviePoster posterUrl={item.posterUrl} />
                   <div className={styles.details}>
                     <p className={styles.title}>{item.title}</p>
+                    {subtitleParts.length > 0 ? (
+                      <p className={styles.subtitle}>{subtitleParts.join(' · ')}</p>
+                    ) : null}
                     <div className={styles.metadata}>
                       <a
                         href={`https://www.imdb.com/title/${item.imdbId}/`}

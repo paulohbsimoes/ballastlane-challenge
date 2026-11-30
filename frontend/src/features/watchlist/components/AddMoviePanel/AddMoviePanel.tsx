@@ -2,7 +2,7 @@ import styles from './AddMoviePanel.module.css';
 import { useCallback, useId } from 'react';
 import type { MovieSearchItem } from '../../model/types';
 import type { MovieSearchState } from '../../hooks/useMovieSearch';
-import { ManualAddTab } from '../ManualAddTab/ManualAddTab';
+import { ManualAddTab, type ManualAddPayload, type ManualMovieDraft } from '../ManualAddTab/ManualAddTab';
 import { MovieSearchTab } from '../MovieSearchTab/MovieSearchTab';
 
 export type AddMode = 'search' | 'manual';
@@ -11,14 +11,14 @@ export interface AddMovieSharedProps {
   movieSearch: MovieSearchState;
   activeTab: AddMode;
   onActiveTabChange: (tab: AddMode) => void;
-  manualTitle: string;
-  onManualTitleChange: (title: string) => void;
+  manualDraft: ManualMovieDraft;
+  onManualDraftChange: (draft: ManualMovieDraft) => void;
   addingImdbIds: Set<string>;
   searchAddError: string | null;
   onClearSearchAddError: () => void;
   trackedImdbIds: Set<string>;
   onAddSearchResult: (item: MovieSearchItem) => Promise<void>;
-  onAddManual: (title: string) => Promise<void>;
+  onAddManual: (payload: ManualAddPayload) => Promise<void>;
 }
 
 interface AddMoviePanelProps extends AddMovieSharedProps {
@@ -29,8 +29,8 @@ export function AddMoviePanel({
   movieSearch,
   activeTab,
   onActiveTabChange,
-  manualTitle,
-  onManualTitleChange,
+  manualDraft,
+  onManualDraftChange,
   addingImdbIds,
   searchAddError,
   onClearSearchAddError,
@@ -43,10 +43,10 @@ export function AddMoviePanel({
 
   const handleSwitchToManual = useCallback(
     (prefillTitle: string) => {
-      onManualTitleChange(prefillTitle);
+      onManualDraftChange({ title: prefillTitle, year: '', director: '' });
       onActiveTabChange('manual');
     },
-    [onManualTitleChange, onActiveTabChange],
+    [onManualDraftChange, onActiveTabChange],
   );
 
   const content = (
@@ -127,8 +127,8 @@ export function AddMoviePanel({
       >
         {activeTab === 'manual' && (
           <ManualAddTab
-            title={manualTitle}
-            onTitleChange={onManualTitleChange}
+            draft={manualDraft}
+            onDraftChange={onManualDraftChange}
             onAdd={onAddManual}
           />
         )}

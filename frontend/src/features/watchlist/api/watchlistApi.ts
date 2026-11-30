@@ -23,10 +23,19 @@ export function createWatchlistApi(onUnauthorized?: () => void) {
       });
     },
     add(request: AddWatchlistEntryRequest): Promise<WatchlistEntry> {
-      const payload =
-        request.imdbId !== undefined && request.imdbId !== null
-          ? { title: request.title, imdbId: request.imdbId }
-          : { title: request.title };
+      const payload: Record<string, unknown> = { title: request.title };
+      if (request.imdbId !== undefined && request.imdbId !== null) {
+        payload.imdbId = request.imdbId;
+      }
+      if (request.year !== undefined && request.year !== null) {
+        payload.year = request.year;
+      }
+      if (request.director !== undefined && request.director !== null) {
+        payload.director = request.director;
+      }
+      if (request.posterUrl !== undefined && request.posterUrl !== null) {
+        payload.posterUrl = request.posterUrl;
+      }
 
       return client.request<WatchlistEntry>('/api/watchlist', {
         method: 'POST',

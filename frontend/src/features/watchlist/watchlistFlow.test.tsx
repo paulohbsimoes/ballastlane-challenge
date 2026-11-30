@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -50,7 +50,7 @@ describe('watchlist and movie search flows', () => {
           return secondPage;
         }
         return jsonResponse({
-          items: [{ title: 'The Matrix', imdbId: 'tt0133093' }], page: 1, totalResults: 12,
+          items: [{ title: 'The Matrix', imdbId: 'tt0133093', year: 1999, director: 'Lana Wachowski', posterUrl: null }], page: 1, totalResults: 12,
         });
       }
       throw new Error(`Unexpected request: ${url}`);
@@ -59,6 +59,7 @@ describe('watchlist and movie search flows', () => {
     renderWatchlistApp();
     await screen.findByText(/your watchlist is empty/i);
     await user.click(screen.getByRole('button', { name: /\+ add movie/i }));
+    expect(screen.getAllByRole('search', { name: 'Search catalog' })).toHaveLength(1);
     const mobile = within(screen.getByRole('dialog', { name: /add movies/i }));
     await user.type(mobile.getByLabelText(/search movies/i), 'Matrix');
     await user.click(mobile.getByRole('button', { name: /^search$/i }));
@@ -68,7 +69,7 @@ describe('watchlist and movie search flows', () => {
     const completeSearch = async () => {
       await act(async () => {
         resolveSecondPage(jsonResponse({
-          items: [{ title: 'The Matrix Revolutions', imdbId: 'tt0242653' }],
+          items: [{ title: 'The Matrix Revolutions', imdbId: 'tt0242653', year: 2003, director: 'Lana Wachowski', posterUrl: null }],
           page: 2, totalResults: 12,
         }));
       });
@@ -92,12 +93,69 @@ describe('watchlist and movie search flows', () => {
       viewport.matches = false;
       viewport.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
     });
+    const autoOpened = within(screen.getByRole('dialog', { name: /add movies/i }));
+    expect(autoOpened.getByLabelText(/search movies/i)).toHaveValue('Matrix');
+    expect(autoOpened.getByText('The Matrix Revolutions')).toBeInTheDocument();
+    expect(autoOpened.getByText('Page 2 of 2')).toBeInTheDocument();
+
+    await user.click(autoOpened.getByRole('button', { name: /done/i }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
     await user.click(screen.getByRole('button', { name: /\+ add movie/i }));
     const reopened = within(screen.getByRole('dialog', { name: /add movies/i }));
     expect(reopened.getByLabelText(/search movies/i)).toHaveValue('Matrix');
     expect(reopened.getByText('The Matrix Revolutions')).toBeInTheDocument();
     expect(reopened.getByText('Page 2 of 2')).toBeInTheDocument();
     expect(fetchSpy.mock.calls.filter(([url]) => String(url).includes('/api/movies/search'))).toHaveLength(2);
+  });
+
+  it('auto-opens the drawer on desktop-to-mobile resize only when a catalog search is active', async () => {
+    const user = userEvent.setup();
+    const viewport = Object.assign(new EventTarget(), { matches: true });
+    vi.stubGlobal('matchMedia', vi.fn(() => viewport));
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.endsWith('/api/auth/me')) {
+        return jsonResponse({ id: 'u1', email: 'demo@example.com' });
+      }
+      if (url.endsWith('/api/watchlist')) return jsonResponse([]);
+      if (url.includes('/api/movies/search')) {
+        return jsonResponse({
+          items: [{ title: 'The Matrix', imdbId: 'tt0133093', year: 1999, director: 'Lana Wachowski', posterUrl: null }],
+          page: 1,
+          totalResults: 1,
+        });
+      }
+      throw new Error(`Unexpected request: ${url}`);
+    });
+
+    renderWatchlistApp();
+    await screen.findByText(/your watchlist is empty/i);
+
+    // No active search: resizing desktop -> mobile must NOT open the drawer
+    act(() => {
+      viewport.matches = false;
+      viewport.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    // Return to desktop, perform a catalog search, then resize to mobile: drawer must auto-open
+    act(() => {
+      viewport.matches = true;
+      viewport.dispatchEvent(Object.assign(new Event('change'), { matches: true }));
+    });
+    await user.type(screen.getByLabelText(/search movies/i), 'Matrix');
+    await user.click(screen.getByRole('button', { name: /^search$/i }));
+    await screen.findByText('The Matrix');
+
+    act(() => {
+      viewport.matches = false;
+      viewport.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
+    });
+    const drawer = within(screen.getByRole('dialog', { name: /add movies/i }));
+    expect(drawer.getByLabelText(/search movies/i)).toHaveValue('Matrix');
+    expect(drawer.getByText('The Matrix')).toBeInTheDocument();
   });
 
   it('keeps active tab and manual draft synced across mobile/desktop resizes', async () => {
@@ -113,7 +171,7 @@ describe('watchlist and movie search flows', () => {
       if (url.endsWith('/api/watchlist')) return jsonResponse([]);
       if (url.includes('/api/movies/search')) {
         return jsonResponse({
-          items: [{ title: 'The Matrix', imdbId: 'tt0133093' }],
+          items: [{ title: 'The Matrix', imdbId: 'tt0133093', year: 1999, posterUrl: null }],
           page: 1,
           totalResults: 1,
         });
@@ -124,11 +182,13 @@ describe('watchlist and movie search flows', () => {
     renderWatchlistApp();
     await screen.findByText(/your watchlist is empty/i);
 
-    // Desktop switches to Add Manually and starts typing a draft
+    // Desktop switches to Add Manually and starts typing a draft (including year & director)
     await user.click(screen.getByRole('tab', { name: /add manually/i }));
     await user.type(screen.getByLabelText(/movie title/i), 'Arrival');
+    await user.type(screen.getByLabelText(/year/i), '2016');
+    await user.type(screen.getByLabelText(/director/i), 'Denis Villeneuve');
 
-    // Resize to mobile and open drawer: should stay on Add Manually with draft preserved
+    // Resize to mobile and open drawer: should stay on Add Manually with full draft preserved
     act(() => {
       viewport.matches = false;
       viewport.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
@@ -137,6 +197,8 @@ describe('watchlist and movie search flows', () => {
     const mobile = within(screen.getByRole('dialog', { name: /add movies/i }));
     expect(mobile.getByRole('tab', { name: /add manually/i })).toHaveAttribute('aria-selected', 'true');
     expect(mobile.getByLabelText(/movie title/i)).toHaveValue('Arrival');
+    expect(mobile.getByLabelText(/year/i)).toHaveValue('2016');
+    expect(mobile.getByLabelText(/director/i)).toHaveValue('Denis Villeneuve');
 
     // Switch back to Search Catalog in mobile drawer and run a search
     await user.click(mobile.getByRole('tab', { name: /search catalog/i }));
@@ -199,7 +261,7 @@ describe('watchlist and movie search flows', () => {
       }
       if (url.includes('/api/movies/search')) {
         return jsonResponse({
-          items: [{ title: 'The Matrix', imdbId: 'tt0133093' }],
+          items: [{ title: 'The Matrix', imdbId: 'tt0133093', year: 1999, posterUrl: null }],
           page: 1,
           totalResults: 1,
         });
@@ -247,7 +309,6 @@ describe('watchlist and movie search flows', () => {
       viewport.matches = false;
       viewport.dispatchEvent(Object.assign(new Event('change'), { matches: false }));
     });
-    await user.click(screen.getByRole('button', { name: /\+ add movie/i }));
     const reopened = within(screen.getByRole('dialog', { name: /add movies/i }));
     expect(reopened.getByText(/unable to save movie right now/i)).toBeInTheDocument();
   });
@@ -266,12 +327,21 @@ describe('watchlist and movie search flows', () => {
         return jsonResponse(entries);
       }
       if (url.endsWith('/api/watchlist') && method === 'POST') {
-        const body = JSON.parse(String(init?.body)) as { title: string; imdbId?: string };
+        const body = JSON.parse(String(init?.body)) as {
+          title: string;
+          imdbId?: string;
+          year?: number;
+          director?: string;
+          posterUrl?: string;
+        };
         const created: WatchlistEntry = {
           id: 'entry-1',
           title: body.title.trim(),
           status: 'planned',
           imdbId: body.imdbId ?? null,
+          year: body.year ?? null,
+          director: body.director ?? null,
+          posterUrl: body.posterUrl ?? null,
         };
         entries.push(created);
         return jsonResponse(created, 201);
@@ -298,20 +368,37 @@ describe('watchlist and movie search flows', () => {
     await user.keyboard('{End}');
     expect(manualTab).toHaveFocus();
     await user.type(screen.getByLabelText(/movie title/i), '  Arrival  ');
+    await user.type(screen.getByLabelText(/year/i), '1700');
+    await user.click(screen.getByRole('button', { name: /add to watchlist/i }));
+    expect(screen.getByText(/year must be a whole number between 1888 and 2100/i)).toBeInTheDocument();
+
+    await user.clear(screen.getByLabelText(/year/i));
+    await user.type(screen.getByLabelText(/year/i), '2016');
+    await user.type(screen.getByLabelText(/director/i), '  Denis Villeneuve  ');
     await user.click(screen.getByRole('button', { name: /add to watchlist/i }));
 
     expect(await screen.findByText('Arrival')).toBeInTheDocument();
+    expect(screen.getByText('2016 · Directed by Denis Villeneuve')).toBeInTheDocument();
     expect(screen.getByText('Manual')).toBeInTheDocument();
 
     // Ensure OMDb search was never invoked
     expect(fetchSpy.mock.calls.some(([url]) => String(url).includes('/api/movies/search'))).toBe(false);
   });
 
-  it('searches OMDb with pagination, shows In Watchlist indicator, and adds a search result', async () => {
+  it('searches OMDb with pagination, displays year and poster with fallback, and adds enriched result', async () => {
     const user = userEvent.setup();
     const entries: WatchlistEntry[] = [
-      { id: 'e1', title: 'The Matrix', status: 'watched', imdbId: 'tt0133093' },
+      {
+        id: 'e1',
+        title: 'The Matrix',
+        status: 'watched',
+        imdbId: 'tt0133093',
+        year: 1999,
+        director: 'Lana Wachowski, Lilly Wachowski',
+        posterUrl: 'https://example.com/matrix.jpg',
+      },
     ];
+    let addedBody: Record<string, unknown> | null = null;
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
       const url = String(input);
@@ -325,8 +412,8 @@ describe('watchlist and movie search flows', () => {
       if (url.includes('/api/movies/search') && url.includes('page=1')) {
         return jsonResponse({
           items: [
-            { title: 'The Matrix', imdbId: 'tt0133093' },
-            { title: 'The Matrix Reloaded', imdbId: 'tt0234215' },
+            { title: 'The Matrix', imdbId: 'tt0133093', year: 1999, director: 'Lana Wachowski, Lilly Wachowski', posterUrl: 'https://example.com/matrix.jpg' },
+            { title: 'The Matrix Reloaded', imdbId: 'tt0234215', year: 2003, director: 'Lana Wachowski, Lilly Wachowski', posterUrl: 'https://example.com/reloaded.jpg' },
           ],
           page: 1,
           totalResults: 12,
@@ -334,18 +421,28 @@ describe('watchlist and movie search flows', () => {
       }
       if (url.includes('/api/movies/search') && url.includes('page=2')) {
         return jsonResponse({
-          items: [{ title: 'The Matrix Revolutions', imdbId: 'tt0242653' }],
+          items: [{ title: 'The Matrix Revolutions', imdbId: 'tt0242653', year: 2003, director: null, posterUrl: null }],
           page: 2,
           totalResults: 12,
         });
       }
       if (url.endsWith('/api/watchlist') && method === 'POST') {
-        const body = JSON.parse(String(init?.body)) as { title: string; imdbId: string };
+        const body = JSON.parse(String(init?.body)) as {
+          title: string;
+          imdbId: string;
+          year?: number;
+          director?: string;
+          posterUrl?: string;
+        };
+        addedBody = body;
         const created: WatchlistEntry = {
           id: 'e2',
           title: body.title,
           status: 'planned',
           imdbId: body.imdbId,
+          year: body.year ?? null,
+          director: body.director ?? null,
+          posterUrl: body.posterUrl ?? null,
         };
         entries.push(created);
         return jsonResponse(created, 201);
@@ -356,11 +453,21 @@ describe('watchlist and movie search flows', () => {
     renderWatchlistApp();
 
     expect(await screen.findByText('The Matrix')).toBeInTheDocument();
+    expect(screen.getByText('1999 · Directed by Lana Wachowski, Lilly Wachowski')).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/search movies/i), 'Matrix');
     await user.click(screen.getByRole('button', { name: /^search$/i }));
 
     expect(await screen.findByText('The Matrix Reloaded')).toBeInTheDocument();
+    const reloadedSearchItem = screen.getByText('The Matrix Reloaded').closest('li')!;
+    expect(within(reloadedSearchItem).getByText('2003 · Directed by Lana Wachowski, Lilly Wachowski')).toBeInTheDocument();
+    const posterImg = reloadedSearchItem.querySelector('img');
+    expect(posterImg).toHaveAttribute('src', 'https://example.com/reloaded.jpg');
+    // Broken poster URL falls back to SVG placeholder cleanly
+    fireEvent.error(posterImg!);
+    expect(reloadedSearchItem.querySelector('img')).toBeNull();
+    expect(reloadedSearchItem.querySelector('svg')).not.toBeNull();
+
     expect(screen.getByRole('button', { name: /in watchlist/i })).toBeDisabled();
 
     const addButtons = screen.getAllByRole('button', { name: /^add$/i });
@@ -369,6 +476,14 @@ describe('watchlist and movie search flows', () => {
     await waitFor(() => {
       const watchlistRegion = screen.getByRole('region', { name: /my watchlist/i });
       expect(within(watchlistRegion).getByText('The Matrix Reloaded')).toBeInTheDocument();
+      expect(within(watchlistRegion).getByText('2003 · Directed by Lana Wachowski, Lilly Wachowski')).toBeInTheDocument();
+    });
+    expect(addedBody).toEqual({
+      title: 'The Matrix Reloaded',
+      imdbId: 'tt0234215',
+      year: 2003,
+      director: 'Lana Wachowski, Lilly Wachowski',
+      posterUrl: 'https://example.com/reloaded.jpg',
     });
 
     await user.click(screen.getByRole('button', { name: /next/i }));
@@ -392,12 +507,15 @@ describe('watchlist and movie search flows', () => {
         return jsonResponse(entries);
       }
       if (url.endsWith('/api/watchlist') && method === 'POST') {
-        const body = JSON.parse(String(init?.body)) as { title: string };
+        const body = JSON.parse(String(init?.body)) as { title: string; year?: number; director?: string };
         const created: WatchlistEntry = {
           id: 'drawer-entry-1',
           title: body.title.trim(),
           status: 'planned',
           imdbId: null,
+          year: body.year ?? null,
+          director: body.director ?? null,
+          posterUrl: null,
         };
         entries.push(created);
         return jsonResponse(created, 201);
@@ -489,8 +607,24 @@ describe('watchlist and movie search flows', () => {
   it('supports 1-click status toggle, inline edit, confirmed delete, and client-side filtering', async () => {
     const user = userEvent.setup();
     let entries: WatchlistEntry[] = [
-      { id: 'e1', title: 'Inception', status: 'planned', imdbId: 'tt1375666' },
-      { id: 'e2', title: 'Spirited Away', status: 'watched', imdbId: null },
+      {
+        id: 'e1',
+        title: 'Inception',
+        status: 'planned',
+        imdbId: 'tt1375666',
+        year: 2010,
+        director: 'Christopher Nolan',
+        posterUrl: 'https://example.com/inception.jpg',
+      },
+      {
+        id: 'e2',
+        title: 'Spirited Away',
+        status: 'watched',
+        imdbId: null,
+        year: 2001,
+        director: 'Hayao Miyazaki',
+        posterUrl: null,
+      },
     ];
 
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
@@ -503,8 +637,21 @@ describe('watchlist and movie search flows', () => {
         return jsonResponse(entries);
       }
       if (url.endsWith('/api/watchlist/e1') && method === 'PUT') {
-        const body = JSON.parse(String(init?.body)) as { title: string; status: 'planned' | 'watched' };
-        const updated: WatchlistEntry = { id: 'e1', title: body.title, status: body.status, imdbId: 'tt1375666' };
+        const body = JSON.parse(String(init?.body)) as {
+          title: string;
+          status: 'planned' | 'watched';
+          year?: number | null;
+          director?: string | null;
+        };
+        const updated: WatchlistEntry = {
+          id: 'e1',
+          title: body.title,
+          status: body.status,
+          imdbId: 'tt1375666',
+          year: body.year ?? null,
+          director: body.director ?? null,
+          posterUrl: 'https://example.com/inception.jpg',
+        };
         entries = entries.map((e) => (e.id === 'e1' ? updated : e));
         return jsonResponse(updated);
       }
@@ -518,24 +665,46 @@ describe('watchlist and movie search flows', () => {
     renderWatchlistApp();
 
     expect(await screen.findByText('Inception')).toBeInTheDocument();
+    expect(screen.getByText('2010 · Directed by Christopher Nolan')).toBeInTheDocument();
     expect(screen.getByText('Spirited Away')).toBeInTheDocument();
+    expect(screen.getByText('2001 · Directed by Hayao Miyazaki')).toBeInTheDocument();
 
-    // 1-click status toggle on Inception (planned -> watched)
+    // 1-click status toggle on Inception (planned -> watched) preserves year & director
     await user.click(screen.getByRole('button', { name: /mark inception as watched/i }));
     await waitFor(() => {
       expect(screen.getByRole('button', { name: /mark inception as planned/i })).toBeInTheDocument();
     });
+    expect(screen.getByText('2010 · Directed by Christopher Nolan')).toBeInTheDocument();
 
-    // Inline edit Inception -> Inception (IMAX) & back to planned
+    // Inline edit Inception -> Inception (IMAX), update year & director, & back to planned
     const inceptionItem = screen.getByText('Inception').closest('li')!;
     await user.click(within(inceptionItem).getByRole('button', { name: /edit/i }));
     const editTitleInput = within(inceptionItem).getByLabelText(/title/i);
     await user.clear(editTitleInput);
     await user.type(editTitleInput, 'Inception (IMAX)');
+    const editYearInput = within(inceptionItem).getByLabelText(/year/i);
+    await user.clear(editYearInput);
+    await user.type(editYearInput, '2011');
+    const editDirectorInput = within(inceptionItem).getByLabelText(/director/i);
+    await user.clear(editDirectorInput);
+    await user.type(editDirectorInput, 'C. Nolan');
     await user.selectOptions(within(inceptionItem).getByLabelText(/status/i), 'planned');
     await user.click(within(inceptionItem).getByRole('button', { name: /save/i }));
 
     expect(await screen.findByText('Inception (IMAX)')).toBeInTheDocument();
+    expect(screen.getByText('2011 · Directed by C. Nolan')).toBeInTheDocument();
+
+    // Client-side filter matches by director and year
+    const filterInput = screen.getByRole('searchbox', { name: /filter watchlist/i });
+    await user.type(filterInput, 'Miyazaki');
+    expect(screen.getByText('Spirited Away')).toBeInTheDocument();
+    expect(screen.queryByText('Inception (IMAX)')).not.toBeInTheDocument();
+
+    await user.clear(filterInput);
+    await user.type(filterInput, '2011');
+    expect(screen.getByText('Inception (IMAX)')).toBeInTheDocument();
+    expect(screen.queryByText('Spirited Away')).not.toBeInTheDocument();
+    await user.clear(filterInput);
 
     // Filter by Planned only
     await user.click(screen.getByRole('button', { name: /^planned/i }));
@@ -570,7 +739,9 @@ describe('watchlist and movie search flows', () => {
         return jsonResponse({ id: 'u1', email: 'demo@example.com' });
       }
       if (url.endsWith('/api/watchlist') && method === 'GET') {
-        return jsonResponse([{ id: 'e1', title: 'Interstellar', status: 'planned', imdbId: 'tt0816692' }]);
+        return jsonResponse([
+          { id: 'e1', title: 'Interstellar', status: 'planned', imdbId: 'tt0816692', year: 2014, director: 'Christopher Nolan', posterUrl: null },
+        ]);
       }
       if (url.endsWith('/api/watchlist/e1') && method === 'PUT') {
         return new Response(null, { status: 401 });
