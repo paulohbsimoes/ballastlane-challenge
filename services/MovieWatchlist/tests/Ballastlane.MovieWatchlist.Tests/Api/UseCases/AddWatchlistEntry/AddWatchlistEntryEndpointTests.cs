@@ -26,7 +26,7 @@ public sealed class AddWatchlistEntryEndpointTests
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         Assert.Null(response.Headers.Location);
         var entry = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal(new[] { "id", "imdbId", "status", "title" }, entry.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "director", "id", "imdbId", "posterUrl", "status", "title", "year" }, entry.EnumerateObject().Select(p => p.Name).Order());
         var id = entry.GetProperty("id").GetGuid();
         Assert.NotEqual(Guid.Empty, id);
         Assert.NotEqual(submittedId, id);
@@ -83,6 +83,44 @@ public sealed class AddWatchlistEntryEndpointTests
         using var client = factory.CreateClient();
         if (invalid) client.DefaultRequestHeaders.Authorization = new("Bearer", "invalid");
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostAsJsonAsync("/api/watchlist", new { title = "Movie" })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Enriches_director_via_omdb_when_configured_and_preserves_search_metadata()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent("""
+                {
+                  "Response": "True",
+                  "Title": "The Matrix",
+                  "Year": "1999",
+                  "Director": "Lana Wachowski, Lilly Wachowski",
+                  "Poster": "https://example.com/matrix-detail.jpg"
+                }
+                """, System.Text.Encoding.UTF8, "application/json")
+        }));
+
+        using var factory = new WatchlistFactory(new() { ["Omdb:ApiKey"] = "test-key" });
+        using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => handler))));
+        using var client = app.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestTokens.Create());
+
+        var response = await client.PostAsJsonAsync("/api/watchlist", new
+        {
+            title = "The Matrix",
+            imdbId = "tt0133093",
+            year = 1999,
+            posterUrl = "https://example.com/matrix-search.jpg"
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var entry = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(1999, entry.GetProperty("year").GetInt32());
+        Assert.Equal("Lana Wachowski, Lilly Wachowski", entry.GetProperty("director").GetString());
+        Assert.Equal("https://example.com/matrix-search.jpg", entry.GetProperty("posterUrl").GetString());
+        Assert.Single(handler.Requests);
     }
 
     [Fact]

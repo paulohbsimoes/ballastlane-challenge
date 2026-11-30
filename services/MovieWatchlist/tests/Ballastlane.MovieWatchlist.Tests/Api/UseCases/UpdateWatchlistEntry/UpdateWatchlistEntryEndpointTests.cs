@@ -50,7 +50,7 @@ public sealed class UpdateWatchlistEntryEndpointTests
             });
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
             var updated = await response.Content.ReadFromJsonAsync<JsonElement>();
-            Assert.Equal(new[] { "id", "imdbId", "status", "title" }, updated.EnumerateObject().Select(p => p.Name).Order());
+            Assert.Equal(new[] { "director", "id", "imdbId", "posterUrl", "status", "title", "year" }, updated.EnumerateObject().Select(p => p.Name).Order());
             Assert.Equal(id, updated.GetProperty("id").GetGuid());
             Assert.Equal(expectedTitle, updated.GetProperty("title").GetString());
             Assert.Equal(status, updated.GetProperty("status").GetString());

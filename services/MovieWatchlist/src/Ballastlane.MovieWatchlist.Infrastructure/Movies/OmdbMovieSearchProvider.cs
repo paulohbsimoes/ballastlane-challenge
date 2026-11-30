@@ -10,7 +10,7 @@ namespace Ballastlane.MovieWatchlist.Infrastructure.Movies;
 public sealed class OmdbMovieSearchProvider(
     HttpClient httpClient,
     OmdbSettings settings,
-    ILogger<OmdbMovieSearchProvider> logger) : IMovieSearchProvider
+    ILogger<OmdbMovieSearchProvider> logger) : IMovieSearchProvider, IMovieDetailsProvider
 {
     public async Task<MovieSearchResult> SearchAsync(string title, int page, CancellationToken cancellationToken)
     {
@@ -60,6 +60,49 @@ public sealed class OmdbMovieSearchProvider(
         }
     }
 
+    public async Task<MovieDetails?> GetByImdbIdAsync(string imdbId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(settings.ApiKey))
+            return null;
+
+        var uri = $"?apikey={Uri.EscapeDataString(settings.ApiKey)}&i={Uri.EscapeDataString(imdbId)}&type=movie";
+        using var timeoutCts = new CancellationTokenSource(settings.Timeout);
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeoutCts.Token);
+
+        try
+        {
+            using var response = await httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, linkedCts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                logger.LogWarning("OMDb detail lookup returned status {StatusCode}.", (int)response.StatusCode);
+                return null;
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(linkedCts.Token);
+            using var document = await JsonDocument.ParseAsync(stream, cancellationToken: linkedCts.Token);
+            return ParseDetailsPayload(document.RootElement);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("OMDb detail lookup timed out.");
+            return null;
+        }
+        catch (HttpRequestException)
+        {
+            logger.LogWarning("OMDb detail lookup HTTP request failed.");
+            return null;
+        }
+        catch (JsonException)
+        {
+            logger.LogWarning("OMDb detail lookup returned malformed JSON.");
+            return null;
+        }
+    }
+
     private static MovieSearchResult ParsePayload(JsonElement root)
     {
         if (root.ValueKind != JsonValueKind.Object ||
@@ -95,7 +138,9 @@ public sealed class OmdbMovieSearchProvider(
                 var normalizedTitle = WatchlistEntry.NormalizeTitle(titleProp.GetString());
                 var validImdbId = WatchlistEntry.ValidateImdbId(imdbProp.GetString());
                 if (validImdbId is null) return MovieSearchResult.Failed(MovieSearchFailure.BadGateway);
-                items.Add(new MovieSearchItem(normalizedTitle, validImdbId));
+                var year = TryParseOptionalYear(element);
+                var posterUrl = TryParseOptionalPosterUrl(element);
+                items.Add(new MovieSearchItem(normalizedTitle, validImdbId, year, posterUrl));
             }
             catch (ArgumentException)
             {
@@ -104,6 +149,76 @@ public sealed class OmdbMovieSearchProvider(
         }
 
         return MovieSearchResult.Success(items, totalResults);
+    }
+
+    private static MovieDetails? ParseDetailsPayload(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object ||
+            !root.TryGetProperty("Response", out var responseProp) ||
+            responseProp.ValueKind != JsonValueKind.String ||
+            !string.Equals(responseProp.GetString(), "True", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var year = TryParseOptionalYear(root);
+        var director = TryParseOptionalDirector(root);
+        var posterUrl = TryParseOptionalPosterUrl(root);
+        return new MovieDetails(year, director, posterUrl);
+    }
+
+    private static int? TryParseOptionalYear(JsonElement element)
+    {
+        if (!element.TryGetProperty("Year", out var yearProp) || yearProp.ValueKind != JsonValueKind.String)
+            return null;
+
+        var raw = yearProp.GetString()?.Trim();
+        if (string.IsNullOrEmpty(raw) || raw.Length < 4 || string.Equals(raw, "N/A", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        var prefix = raw.AsSpan(0, 4);
+        if (prefix.ContainsAnyExceptInRange('0', '9') ||
+            !int.TryParse(prefix, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ||
+            parsed is < WatchlistEntry.MinYear or > WatchlistEntry.MaxYear)
+            return null;
+
+        return parsed;
+    }
+
+    private static string? TryParseOptionalDirector(JsonElement element)
+    {
+        if (!element.TryGetProperty("Director", out var directorProp) || directorProp.ValueKind != JsonValueKind.String)
+            return null;
+
+        var raw = directorProp.GetString()?.Trim();
+        if (string.IsNullOrEmpty(raw) || string.Equals(raw, "N/A", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        try
+        {
+            return WatchlistEntry.NormalizeDirector(raw);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static string? TryParseOptionalPosterUrl(JsonElement element)
+    {
+        if (!element.TryGetProperty("Poster", out var posterProp) || posterProp.ValueKind != JsonValueKind.String)
+            return null;
+
+        var raw = posterProp.GetString()?.Trim();
+        if (string.IsNullOrEmpty(raw) || string.Equals(raw, "N/A", StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        try
+        {
+            return WatchlistEntry.ValidatePosterUrl(raw);
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
     }
 
     private static MovieSearchResult ParseErrorPayload(JsonElement root)

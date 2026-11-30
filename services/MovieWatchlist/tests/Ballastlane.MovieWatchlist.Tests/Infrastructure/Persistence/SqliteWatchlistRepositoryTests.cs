@@ -59,22 +59,36 @@ public sealed class SqliteWatchlistRepositoryTests : IDisposable
     public async Task Mutations_are_owner_scoped_atomic_and_preserve_immutable_values()
     {
         await Database.InitializeAsync();
-        var entry = Entry(Guid.NewGuid(), "tt1234567");
+        var entry = WatchlistEntry.Create(
+            Guid.NewGuid(), Guid.NewGuid(), "Film'; DROP TABLE WatchlistEntries;--", "tt1234567", DateTimeOffset.UtcNow,
+            year: 1999, director: "Original Director", posterUrl: "https://example.com/poster.jpg");
         await Repository.AddAsync(entry, default);
-        Assert.Null(await Repository.UpdateAsync(Guid.NewGuid(), entry.Id, "changed", "watched", default));
-        Assert.Null(await Repository.UpdateAsync(entry.OwnerId, Guid.NewGuid(), "changed", "watched", default));
+        Assert.Null(await Repository.UpdateAsync(Guid.NewGuid(), entry.Id, "changed", "watched", 2001, "Other", default));
+        Assert.Null(await Repository.UpdateAsync(entry.OwnerId, Guid.NewGuid(), "changed", "watched", 2001, "Other", default));
         Assert.False(await Repository.DeleteAsync(Guid.NewGuid(), entry.Id, default));
         Assert.False(await Repository.DeleteAsync(entry.OwnerId, Guid.NewGuid(), default));
-        await Assert.ThrowsAsync<ArgumentException>(() => Repository.UpdateAsync(entry.OwnerId, entry.Id, "changed", "invalid", default));
-        Assert.Equal(entry.Title, Assert.Single(await Repository.ListAsync(entry.OwnerId, default)).Title);
-        var updated = await Repository.UpdateAsync(entry.OwnerId, entry.Id, " updated ", "watched", default);
+        await Assert.ThrowsAsync<ArgumentException>(() => Repository.UpdateAsync(entry.OwnerId, entry.Id, "changed", "invalid", 2001, "Other", default));
+        var unchanged = Assert.Single(await Repository.ListAsync(entry.OwnerId, default));
+        Assert.Equal(entry.Title, unchanged.Title);
+        Assert.Equal(1999, unchanged.Year);
+        Assert.Equal("Original Director", unchanged.Director);
+        Assert.Equal("https://example.com/poster.jpg", unchanged.PosterUrl);
+        var updated = await Repository.UpdateAsync(entry.OwnerId, entry.Id, " updated ", "watched", 2003, "  New Director  ", default);
         Assert.NotNull(updated);
         Assert.Equal("updated", updated.Title);
         Assert.Equal("watched", updated.Status);
+        Assert.Equal(2003, updated.Year);
+        Assert.Equal("New Director", updated.Director);
+        Assert.Equal("https://example.com/poster.jpg", updated.PosterUrl);
         Assert.Equal(entry.Id, updated.Id);
         Assert.Equal(entry.OwnerId, updated.OwnerId);
         Assert.Equal(entry.ImdbId, updated.ImdbId);
         Assert.Equal(entry.CreatedAt, updated.CreatedAt);
+        var cleared = await Repository.UpdateAsync(entry.OwnerId, entry.Id, "updated", "planned", null, "   ", default);
+        Assert.NotNull(cleared);
+        Assert.Null(cleared.Year);
+        Assert.Null(cleared.Director);
+        Assert.Equal("https://example.com/poster.jpg", cleared.PosterUrl);
         Assert.True(await Repository.DeleteAsync(entry.OwnerId, entry.Id, default));
         Assert.False(await Repository.DeleteAsync(entry.OwnerId, entry.Id, default));
         Assert.Empty(await Repository.ListAsync(entry.OwnerId, default));

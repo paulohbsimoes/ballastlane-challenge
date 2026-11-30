@@ -138,4 +138,88 @@ public sealed class WatchlistEntryTests
         Assert.Throws<ArgumentException>(() => WatchlistEntry.Rehydrate(id, ownerId, " ", WatchlistStatus.Planned, null, DateTimeOffset.UtcNow));
         Assert.Throws<ArgumentException>(() => WatchlistEntry.Rehydrate(id, ownerId, "Movie", WatchlistStatus.Planned, "bad", DateTimeOffset.UtcNow));
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(1888)]
+    [InlineData(1999)]
+    [InlineData(2100)]
+    public void Valid_years_are_accepted(int? year)
+    {
+        var entry = WatchlistEntry.Create(Guid.NewGuid(), Guid.NewGuid(), "Movie", null, DateTimeOffset.UtcNow, year: year);
+        Assert.Equal(year, entry.Year);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1887)]
+    [InlineData(2101)]
+    public void Out_of_range_years_are_rejected(int year) =>
+        Assert.Equal("year", Assert.Throws<ArgumentException>(() =>
+            WatchlistEntry.Create(Guid.NewGuid(), Guid.NewGuid(), "Movie", null, DateTimeOffset.UtcNow, year: year)).ParamName);
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData(" \t\r\n", null)]
+    [InlineData("  Denis Villeneuve  ", "Denis Villeneuve")]
+    public void Director_is_trimmed_and_blank_becomes_null(string? input, string? expected)
+    {
+        var entry = WatchlistEntry.Create(Guid.NewGuid(), Guid.NewGuid(), "Arrival", null, DateTimeOffset.UtcNow, director: input);
+        Assert.Equal(expected, entry.Director);
+    }
+
+    [Fact]
+    public void Overlong_director_is_rejected() =>
+        Assert.Equal("director", Assert.Throws<ArgumentException>(() =>
+            WatchlistEntry.Create(Guid.NewGuid(), Guid.NewGuid(), "Movie", null, DateTimeOffset.UtcNow, director: new string('a', 201))).ParamName);
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("", null)]
+    [InlineData("   ", null)]
+    [InlineData("  https://example.com/poster.jpg  ", "https://example.com/poster.jpg")]
+    [InlineData("http://example.com/poster.jpg", "http://example.com/poster.jpg")]
+    public void Valid_poster_urls_are_normalized(string? input, string? expected)
+    {
+        var entry = WatchlistEntry.Create(Guid.NewGuid(), Guid.NewGuid(), "Movie", null, DateTimeOffset.UtcNow, posterUrl: input);
+        Assert.Equal(expected, entry.PosterUrl);
+    }
+
+    [Theory]
+    [InlineData("N/A")]
+    [InlineData("ftp://example.com/poster.jpg")]
+    [InlineData("javascript:alert(1)")]
+    [InlineData("/relative/poster.jpg")]
+    public void Invalid_poster_urls_are_rejected(string posterUrl) =>
+        Assert.Equal("posterUrl", Assert.Throws<ArgumentException>(() =>
+            WatchlistEntry.Create(Guid.NewGuid(), Guid.NewGuid(), "Movie", null, DateTimeOffset.UtcNow, posterUrl: posterUrl)).ParamName);
+
+    [Fact]
+    public void Overlong_poster_url_is_rejected() =>
+        Assert.Equal("posterUrl", Assert.Throws<ArgumentException>(() =>
+            WatchlistEntry.Create(Guid.NewGuid(), Guid.NewGuid(), "Movie", null, DateTimeOffset.UtcNow, posterUrl: "https://example.com/" + new string('a', 2030))).ParamName);
+
+    [Fact]
+    public void Update_modifies_year_and_director_atomically_while_preserving_poster_url()
+    {
+        var entry = WatchlistEntry.Create(
+            Guid.NewGuid(), Guid.NewGuid(), "The Matrix", "tt0133093", DateTimeOffset.UtcNow,
+            year: 1999, director: "Lana Wachowski", posterUrl: "https://example.com/matrix.jpg");
+
+        Assert.Equal("year", Assert.Throws<ArgumentException>(() => entry.Update("Changed", WatchlistStatus.Watched, year: 1800, director: "Someone")).ParamName);
+        Assert.Equal("The Matrix", entry.Title);
+        Assert.Equal(1999, entry.Year);
+        Assert.Equal("Lana Wachowski", entry.Director);
+
+        entry.Update("The Matrix", WatchlistStatus.Watched, year: 1999, director: "  Lana Wachowski, Lilly Wachowski  ");
+        Assert.Equal(1999, entry.Year);
+        Assert.Equal("Lana Wachowski, Lilly Wachowski", entry.Director);
+        Assert.Equal("https://example.com/matrix.jpg", entry.PosterUrl);
+
+        entry.Update("The Matrix", WatchlistStatus.Planned, year: null, director: "   ");
+        Assert.Null(entry.Year);
+        Assert.Null(entry.Director);
+        Assert.Equal("https://example.com/matrix.jpg", entry.PosterUrl);
+    }
 }

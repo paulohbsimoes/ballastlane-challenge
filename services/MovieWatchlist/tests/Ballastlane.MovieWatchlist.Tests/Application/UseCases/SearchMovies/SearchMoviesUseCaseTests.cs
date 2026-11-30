@@ -89,6 +89,35 @@ public sealed class SearchMoviesUseCaseTests
     }
 
     [Fact]
+    public async Task Enriches_search_results_with_director_and_handles_missing_details_gracefully()
+    {
+        var items = new[]
+        {
+            new MovieSearchItem("Alice in Wonderland", "tt1014759", 2010, "https://example.com/2010.jpg"),
+            new MovieSearchItem("Alice in Wonderland", "tt0043274", 1951, null)
+        };
+        var provider = new RecordingMovieSearchProvider { Response = MovieSearchResult.Success(items, 2) };
+        var details = new RecordingMovieDetailsProvider
+        {
+            Details = new MovieDetails(2010, "Tim Burton", "https://example.com/detail.jpg")
+        };
+
+        var result = await new SearchMoviesUseCase(provider, details).ExecuteAsync(new("Alice", "1"), default);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(2, result.Items!.Count);
+        Assert.Equal("Tim Burton", result.Items[0].Director);
+        Assert.Equal("https://example.com/2010.jpg", result.Items[0].PosterUrl);
+        Assert.Equal("https://example.com/detail.jpg", result.Items[1].PosterUrl);
+        Assert.Equal(2, details.RequestedImdbIds.Count);
+
+        var unavailableDetails = new RecordingMovieDetailsProvider { Details = null };
+        var fallback = await new SearchMoviesUseCase(provider, unavailableDetails).ExecuteAsync(new("Alice", "1"), default);
+        Assert.Null(fallback.Failure);
+        Assert.All(fallback.Items!, item => Assert.Null(item.Director));
+    }
+
+    [Fact]
     public async Task Propagates_client_cancellation_from_provider()
     {
         var provider = new RecordingMovieSearchProvider();

@@ -1,3 +1,4 @@
+using Ballastlane.MovieWatchlist.Application.Ports.Movies;
 using Ballastlane.MovieWatchlist.Application.UseCases.AddWatchlistEntry;
 using Ballastlane.MovieWatchlist.Tests.TestSupport;
 
@@ -23,16 +24,73 @@ public sealed class AddWatchlistEntryUseCaseTests
     }
 
     [Theory]
-    [InlineData(null, null, "title")]
-    [InlineData("Movie", "invalid", "imdbId")]
-    public async Task Maps_domain_errors_before_calling_repository(string? title, string? imdbId, string field)
+    [InlineData(null, null, null, null, null, "title")]
+    [InlineData("Movie", "invalid", null, null, null, "imdbId")]
+    [InlineData("Movie", null, 1800, null, null, "year")]
+    [InlineData("Movie", null, null, null, "not-a-url", "posterUrl")]
+    public async Task Maps_domain_errors_before_calling_repository_or_details_provider(
+        string? title,
+        string? imdbId,
+        int? year,
+        string? director,
+        string? posterUrl,
+        string field)
     {
         var entries = new RecordingEntries();
-        var result = await new AddWatchlistEntryUseCase(entries).ExecuteAsync(Guid.NewGuid(), new(title, imdbId), default);
+        var details = new RecordingMovieDetailsProvider();
+        var result = await new AddWatchlistEntryUseCase(entries, details)
+            .ExecuteAsync(Guid.NewGuid(), new(title, imdbId, year, director, posterUrl), default);
         Assert.Null(entries.Added);
+        Assert.Empty(details.RequestedImdbIds);
         Assert.Null(result.Entry);
         Assert.False(result.Duplicate);
         Assert.True(result.Errors!.ContainsKey(field));
+    }
+
+    [Fact]
+    public async Task Enriches_missing_metadata_from_details_provider_while_preserving_caller_values()
+    {
+        var entries = new RecordingEntries();
+        var details = new RecordingMovieDetailsProvider
+        {
+            Details = new MovieDetails(1998, "Lana Wachowski, Lilly Wachowski", "https://example.com/from-detail.jpg")
+        };
+
+        var result = await new AddWatchlistEntryUseCase(entries, details).ExecuteAsync(
+            Guid.NewGuid(),
+            new("The Matrix", "tt0133093", Year: 1999, Director: null, PosterUrl: "https://example.com/from-search.jpg"),
+            default);
+
+        Assert.Null(result.Errors);
+        Assert.Equal(["tt0133093"], details.RequestedImdbIds);
+        Assert.Equal(1999, result.Entry!.Year);
+        Assert.Equal("Lana Wachowski, Lilly Wachowski", result.Entry.Director);
+        Assert.Equal("https://example.com/from-search.jpg", result.Entry.PosterUrl);
+    }
+
+    [Fact]
+    public async Task Saves_cleanly_when_details_provider_returns_null_and_skips_lookup_for_manual_entries()
+    {
+        var entries = new RecordingEntries();
+        var details = new RecordingMovieDetailsProvider { Details = null };
+
+        var catalogResult = await new AddWatchlistEntryUseCase(entries, details).ExecuteAsync(
+            Guid.NewGuid(),
+            new("The Matrix", "tt0133093", Year: 1999, PosterUrl: "https://example.com/matrix.jpg"),
+            default);
+        Assert.Null(catalogResult.Errors);
+        Assert.Equal(1999, catalogResult.Entry!.Year);
+        Assert.Null(catalogResult.Entry.Director);
+        Assert.Equal(["tt0133093"], details.RequestedImdbIds);
+
+        var manualResult = await new AddWatchlistEntryUseCase(entries, details).ExecuteAsync(
+            Guid.NewGuid(),
+            new("Arrival", null, Year: 2016, Director: "  Denis Villeneuve  "),
+            default);
+        Assert.Null(manualResult.Errors);
+        Assert.Equal(2016, manualResult.Entry!.Year);
+        Assert.Equal("Denis Villeneuve", manualResult.Entry.Director);
+        Assert.Single(details.RequestedImdbIds);
     }
 
     [Fact]

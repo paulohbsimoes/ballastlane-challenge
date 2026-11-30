@@ -11,25 +11,28 @@ public sealed class UpdateWatchlistEntryUseCaseTests
     {
         var owner = Guid.NewGuid();
         var id = Guid.NewGuid();
-        var returned = WatchlistEntry.Rehydrate(id, owner, "Updated  Title", WatchlistStatus.Watched, "tt1234567", DateTimeOffset.UtcNow);
+        var returned = WatchlistEntry.Rehydrate(id, owner, "Updated  Title", WatchlistStatus.Watched, "tt1234567", DateTimeOffset.UtcNow, 1999, "Lana Wachowski");
         var entries = new RecordingEntries { UpdatedEntry = returned };
 
-        var result = await new UpdateWatchlistEntryUseCase(entries).ExecuteAsync(owner, id, new("  Updated  Title  ", "watched"), default);
+        var result = await new UpdateWatchlistEntryUseCase(entries).ExecuteAsync(
+            owner, id, new("  Updated  Title  ", "watched", 1999, "  Lana Wachowski  "), default);
 
         Assert.Null(result.Errors);
         Assert.False(result.NotFound);
         Assert.Same(returned, result.Entry);
-        Assert.Equal((owner, id, "Updated  Title", "watched"), entries.Updated);
+        Assert.Equal((owner, id, "Updated  Title", "watched", 1999, "Lana Wachowski"), entries.Updated);
     }
 
     [Theory]
-    [InlineData(null, "watched", "title")]
-    [InlineData("Movie", "invalid", "status")]
-    public async Task Maps_domain_errors_without_calling_repository(string? title, string? status, string field)
+    [InlineData(null, "watched", null, null, "title")]
+    [InlineData("Movie", "invalid", null, null, "status")]
+    [InlineData("Movie", "watched", 1800, null, "year")]
+    public async Task Maps_domain_errors_without_calling_repository(string? title, string? status, int? year, string? director, string field)
     {
         var entries = new RecordingEntries();
 
-        var result = await new UpdateWatchlistEntryUseCase(entries).ExecuteAsync(Guid.NewGuid(), Guid.NewGuid(), new(title, status), default);
+        var result = await new UpdateWatchlistEntryUseCase(entries).ExecuteAsync(
+            Guid.NewGuid(), Guid.NewGuid(), new(title, status, year, director), default);
 
         Assert.Null(entries.Updated);
         Assert.Null(result.Entry);

@@ -5,6 +5,24 @@ namespace Ballastlane.MovieWatchlist.Infrastructure.Persistence;
 public sealed class SqliteDatabase
 {
     private readonly string connectionString;
+    private const string LegacyWatchlistEntriesV1Sql = """
+        CREATE TABLE WatchlistEntries (
+            Id TEXT PRIMARY KEY NOT NULL,
+            OwnerId TEXT NOT NULL,
+            Title TEXT NOT NULL,
+            Status TEXT NOT NULL CHECK (Status IN ('planned', 'watched')),
+            ImdbId TEXT,
+            CreatedAt TEXT NOT NULL
+        )
+        """;
+
+    private static readonly string[] WatchlistEntriesV1ToV2Migrations =
+    [
+        "ALTER TABLE WatchlistEntries ADD COLUMN Year INTEGER CHECK (Year IS NULL OR (Year >= 1888 AND Year <= 2100))",
+        "ALTER TABLE WatchlistEntries ADD COLUMN Director TEXT",
+        "ALTER TABLE WatchlistEntries ADD COLUMN PosterUrl TEXT"
+    ];
+
     private static readonly (string Name, string Sql)[] Schema =
     [
         ("WatchlistEntries", """
@@ -14,7 +32,10 @@ public sealed class SqliteDatabase
                 Title TEXT NOT NULL,
                 Status TEXT NOT NULL CHECK (Status IN ('planned', 'watched')),
                 ImdbId TEXT,
-                CreatedAt TEXT NOT NULL
+                CreatedAt TEXT NOT NULL,
+                Year INTEGER CHECK (Year IS NULL OR (Year >= 1888 AND Year <= 2100)),
+                Director TEXT,
+                PosterUrl TEXT
             )
             """),
         ("IX_WatchlistEntries_Owner_Created_Id", "CREATE INDEX IX_WatchlistEntries_Owner_Created_Id ON WatchlistEntries(OwnerId, CreatedAt, Id)"),
@@ -49,10 +70,21 @@ public sealed class SqliteDatabase
             var existing = await command.ExecuteScalarAsync(cancellationToken);
             if (existing is not null)
             {
-                // shortcut: equivalent hand-authored schemas may be rejected; add migrations when schema evolution is needed.
-                if (existing is not string definition || Normalize(definition) != Normalize(sql))
-                    throw new InvalidOperationException($"MovieWatchlist database schema is incompatible at {name}.");
-                continue;
+                if (existing is string definition && Normalize(definition) == Normalize(sql))
+                    continue;
+
+                if (name == "WatchlistEntries" && existing is string legacyDefinition && Normalize(legacyDefinition) == Normalize(LegacyWatchlistEntriesV1Sql))
+                {
+                    foreach (var migration in WatchlistEntriesV1ToV2Migrations)
+                    {
+                        command.Parameters.Clear();
+                        command.CommandText = migration;
+                        await command.ExecuteNonQueryAsync(cancellationToken);
+                    }
+                    continue;
+                }
+
+                throw new InvalidOperationException($"MovieWatchlist database schema is incompatible at {name}.");
             }
             command.Parameters.Clear();
             command.CommandText = sql;
@@ -76,5 +108,9 @@ public sealed class SqliteDatabase
         }
     }
 
-    private static string Normalize(string sql) => string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+    private static string Normalize(string sql) =>
+        string.Join(' ', sql.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
+            .Replace(" ,", ",", StringComparison.Ordinal)
+            .Replace("( ", "(", StringComparison.Ordinal)
+            .Replace(" )", ")", StringComparison.Ordinal);
 }

@@ -27,7 +27,7 @@ public static class SearchMoviesEndpoint
                 };
             }
 
-            var items = result.Items!.Select(i => new MovieSearchItemResponse(i.Title, i.ImdbId)).ToArray();
+            var items = result.Items!.Select(i => new MovieSearchItemResponse(i.Title, i.ImdbId, i.Year, i.PosterUrl, i.Director)).ToArray();
             return Results.Ok(new MovieSearchResponse(items, result.Page, result.TotalResults));
         })
         .WithSummary("Search movies via OMDb")

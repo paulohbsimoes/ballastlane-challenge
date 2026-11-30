@@ -45,7 +45,10 @@ public sealed class OmdbMovieSearchProviderTests
         Assert.Null(result.Failure);
         Assert.Equal(42, result.TotalResults);
         Assert.Equal(
-            [new MovieSearchItem("Fast & Furious", "tt1013752"), new MovieSearchItem("2 Fast 2 Furious", "tt0322259")],
+            [
+                new MovieSearchItem("Fast & Furious", "tt1013752", 2009, "https://example.com/a.jpg"),
+                new MovieSearchItem("2 Fast 2 Furious", "tt0322259", 2003, null)
+            ],
             result.Items);
 
         var request = Assert.Single(handler.Requests);
@@ -243,5 +246,113 @@ public sealed class OmdbMovieSearchProviderTests
             Assert.DoesNotContain("apikey=", entry, StringComparison.OrdinalIgnoreCase);
             Assert.DoesNotContain("omdbapi.com/?", entry, StringComparison.OrdinalIgnoreCase);
         }
+    }
+
+    [Fact]
+    public async Task Search_gracefully_handles_year_ranges_and_malformed_optional_metadata()
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("""
+            {
+              "Response": "True",
+              "totalResults": "2",
+              "Search": [
+                { "Title": "Range Film", "Year": "1999–2003", "imdbID": "tt1013752", "Poster": "not-a-url" },
+                { "Title": "Missing Meta", "Year": "N/A", "imdbID": "tt0322259", "Poster": "ftp://bad.example/a.jpg" }
+              ]
+            }
+            """)));
+        var provider = CreateProvider(handler);
+
+        var result = await provider.SearchAsync("Film", 1, default);
+
+        Assert.Null(result.Failure);
+        Assert.Equal(
+            [
+                new MovieSearchItem("Range Film", "tt1013752", 1999, null),
+                new MovieSearchItem("Missing Meta", "tt0322259", null, null)
+            ],
+            result.Items);
+    }
+
+    [Fact]
+    public async Task Details_lookup_parses_year_director_and_poster_and_normalizes_na_values()
+    {
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.Query.Contains("i=tt0133093"))
+            {
+                return Task.FromResult(JsonResponse("""
+                    {
+                      "Response": "True",
+                      "Title": "The Matrix",
+                      "Year": "1999",
+                      "Director": "  Lana Wachowski, Lilly Wachowski  ",
+                      "Poster": "https://example.com/matrix.jpg"
+                    }
+                    """));
+            }
+            return Task.FromResult(JsonResponse("""
+                {
+                  "Response": "True",
+                  "Title": "Unknown",
+                  "Year": "N/A",
+                  "Director": "N/A",
+                  "Poster": "N/A"
+                }
+                """));
+        });
+        var provider = CreateProvider(handler);
+
+        var matrix = await provider.GetByImdbIdAsync("tt0133093", default);
+        Assert.Equal(new MovieDetails(1999, "Lana Wachowski, Lilly Wachowski", "https://example.com/matrix.jpg"), matrix);
+        Assert.Contains("i=tt0133093", handler.Requests[0].RequestUri!.Query);
+        Assert.Contains("type=movie", handler.Requests[0].RequestUri!.Query);
+
+        var missing = await provider.GetByImdbIdAsync("tt9999999", default);
+        Assert.Equal(new MovieDetails(null, null, null), missing);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.InternalServerError, "server error")]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}")]
+    [InlineData(HttpStatusCode.OK, "{broken")]
+    [InlineData(HttpStatusCode.OK, """{"Response":"False","Error":"Movie not found!"}""")]
+    public async Task Details_lookup_returns_null_on_upstream_errors(HttpStatusCode status, string body)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(body, status)));
+        var provider = CreateProvider(handler);
+
+        Assert.Null(await provider.GetByImdbIdAsync("tt0133093", default));
+    }
+
+    [Fact]
+    public async Task Details_lookup_skips_request_when_api_key_missing_and_returns_null_on_timeout()
+    {
+        var noKeyHandler = new StubHttpMessageHandler((_, _) => throw new InvalidOperationException("Must not send"));
+        var noKeyProvider = CreateProvider(noKeyHandler, apiKey: "");
+        Assert.Null(await noKeyProvider.GetByImdbIdAsync("tt0133093", default));
+        Assert.Empty(noKeyHandler.Requests);
+
+        var slowHandler = new StubHttpMessageHandler(async (_, ct) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            return JsonResponse("{}");
+        });
+        var slowProvider = CreateProvider(slowHandler, timeout: TimeSpan.FromMilliseconds(50));
+        Assert.Null(await slowProvider.GetByImdbIdAsync("tt0133093", default));
+    }
+
+    [Fact]
+    public async Task Details_lookup_propagates_caller_cancellation()
+    {
+        var handler = new StubHttpMessageHandler(async (_, ct) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            return JsonResponse("{}");
+        });
+        var provider = CreateProvider(handler, timeout: TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(30));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => provider.GetByImdbIdAsync("tt0133093", cts.Token));
     }
 }

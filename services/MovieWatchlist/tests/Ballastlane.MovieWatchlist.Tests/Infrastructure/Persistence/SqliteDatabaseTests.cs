@@ -36,6 +36,8 @@ public sealed class SqliteDatabaseTests : IDisposable
     [InlineData("OwnerId = NULL")]
     [InlineData("CreatedAt = NULL")]
     [InlineData("Status = 'invalid'")]
+    [InlineData("Year = 1800")]
+    [InlineData("Year = 2200")]
     public async Task Schema_rejects_invalid_writes_without_changing_data(string assignment)
     {
         await Database.InitializeAsync();
@@ -43,6 +45,43 @@ public sealed class SqliteDatabaseTests : IDisposable
         await Repository.AddAsync(entry, default);
         await Assert.ThrowsAsync<SqliteException>(() => Execute($"UPDATE WatchlistEntries SET {assignment}"));
         Assert.Equal(entry.Title, Assert.Single(await Repository.ListAsync(entry.OwnerId, default)).Title);
+    }
+
+    [Fact]
+    public async Task Migrates_v1_schema_in_place_preserving_existing_rows_and_remains_repeatable()
+    {
+        var owner = Guid.NewGuid();
+        var id = Guid.NewGuid();
+        await Execute("""
+            CREATE TABLE WatchlistEntries (
+                Id TEXT PRIMARY KEY NOT NULL,
+                OwnerId TEXT NOT NULL,
+                Title TEXT NOT NULL,
+                Status TEXT NOT NULL CHECK (Status IN ('planned', 'watched')),
+                ImdbId TEXT,
+                CreatedAt TEXT NOT NULL
+            );
+            CREATE INDEX IX_WatchlistEntries_Owner_Created_Id ON WatchlistEntries(OwnerId, CreatedAt, Id);
+            CREATE UNIQUE INDEX UX_WatchlistEntries_Owner_Imdb ON WatchlistEntries(OwnerId, ImdbId) WHERE ImdbId IS NOT NULL;
+            """);
+        await Execute($"INSERT INTO WatchlistEntries (Id, OwnerId, Title, Status, ImdbId, CreatedAt) VALUES ('{id}', '{owner}', 'Legacy Movie', 'watched', 'tt0133093', '2026-11-29T12:00:00.0000000+00:00');");
+
+        await Database.InitializeAsync();
+        await Database.InitializeAsync();
+
+        var existing = Assert.Single(await Repository.ListAsync(owner, default));
+        Assert.Equal(id, existing.Id);
+        Assert.Equal("Legacy Movie", existing.Title);
+        Assert.Equal(WatchlistStatus.Watched, existing.Status);
+        Assert.Equal("tt0133093", existing.ImdbId);
+        Assert.Null(existing.Year);
+        Assert.Null(existing.Director);
+        Assert.Null(existing.PosterUrl);
+
+        var updated = await Repository.UpdateAsync(owner, id, "Legacy Movie", WatchlistStatus.Watched, 1999, "Lana Wachowski", default);
+        Assert.NotNull(updated);
+        Assert.Equal(1999, updated.Year);
+        Assert.Equal("Lana Wachowski", updated.Director);
     }
 
     [Fact]

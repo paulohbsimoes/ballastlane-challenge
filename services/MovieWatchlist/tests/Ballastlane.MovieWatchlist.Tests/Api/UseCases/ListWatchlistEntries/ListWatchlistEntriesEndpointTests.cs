@@ -58,7 +58,7 @@ public sealed class ListWatchlistEntriesEndpointTests
         Assert.Equal(new[] { "planned", "planned", "planned" }, itemsA.Select(x => x.GetProperty("status").GetString()));
         Assert.Equal(new string?[] { null, null, "tt1234567" }, itemsA.Select(x => x.GetProperty("imdbId").GetString()));
         foreach (var item in itemsA)
-            Assert.Equal(new[] { "id", "imdbId", "status", "title" }, item.EnumerateObject().Select(p => p.Name).Order());
+            Assert.Equal(new[] { "director", "id", "imdbId", "posterUrl", "status", "title", "year" }, item.EnumerateObject().Select(p => p.Name).Order());
 
         using var bodyRequest = new HttpRequestMessage(HttpMethod.Get, "/api/watchlist")
         {

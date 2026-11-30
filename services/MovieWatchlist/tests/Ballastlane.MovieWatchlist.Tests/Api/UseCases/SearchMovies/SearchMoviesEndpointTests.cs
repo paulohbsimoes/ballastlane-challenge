@@ -16,15 +16,30 @@ public sealed class SearchMoviesEndpointTests
     [Fact]
     public async Task Trims_title_defaults_page_to_1_returns_exact_contract_and_does_not_modify_watchlist()
     {
-        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("""
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.Query.Contains("i=tt0133093"))
             {
-              "Response": "True",
-              "totalResults": "12",
-              "Search": [
-                { "Title": "The Matrix", "Year": "1999", "imdbID": "tt0133093", "Type": "movie", "Poster": "N/A" }
-              ]
+                return Task.FromResult(JsonResponse("""
+                    {
+                      "Response": "True",
+                      "Title": "The Matrix",
+                      "Year": "1999",
+                      "Director": "Lana Wachowski, Lilly Wachowski",
+                      "Poster": "N/A"
+                    }
+                    """));
             }
-            """)));
+            return Task.FromResult(JsonResponse("""
+                {
+                  "Response": "True",
+                  "totalResults": "12",
+                  "Search": [
+                    { "Title": "The Matrix", "Year": "1999", "imdbID": "tt0133093", "Type": "movie", "Poster": "N/A" }
+                  ]
+                }
+                """));
+        });
 
         using var factory = new WatchlistFactory(new() { ["Omdb:ApiKey"] = "SENTINEL-KEY-123" });
         using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
@@ -41,13 +56,16 @@ public sealed class SearchMoviesEndpointTests
         Assert.Equal(12, body.GetProperty("totalResults").GetInt32());
 
         var item = Assert.Single(body.GetProperty("items").EnumerateArray());
-        Assert.Equal(new[] { "imdbId", "title" }, item.EnumerateObject().Select(p => p.Name).Order());
+        Assert.Equal(new[] { "director", "imdbId", "posterUrl", "title", "year" }, item.EnumerateObject().Select(p => p.Name).Order());
         Assert.Equal("The Matrix", item.GetProperty("title").GetString());
         Assert.Equal("tt0133093", item.GetProperty("imdbId").GetString());
+        Assert.Equal(1999, item.GetProperty("year").GetInt32());
+        Assert.Equal("Lana Wachowski, Lilly Wachowski", item.GetProperty("director").GetString());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("posterUrl").ValueKind);
 
-        var providerRequest = Assert.Single(handler.Requests);
-        Assert.Contains("s=The%20%20Matrix", providerRequest.RequestUri!.Query);
-        Assert.Contains("page=1", providerRequest.RequestUri.Query);
+        var searchRequest = Assert.Single(handler.Requests, r => r.RequestUri!.Query.Contains("s="));
+        Assert.Contains("s=The%20%20Matrix", searchRequest.RequestUri!.Query);
+        Assert.Contains("page=1", searchRequest.RequestUri.Query);
 
         var watchlist = await (await client.GetAsync("/api/watchlist")).Content.ReadFromJsonAsync<JsonElement>();
         Assert.Empty(watchlist.EnumerateArray());

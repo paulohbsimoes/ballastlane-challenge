@@ -17,7 +17,7 @@ public static class UpdateWatchlistEntryEndpoint
             if (result.NotFound) return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Watchlist entry was not found.");
             return Results.Ok(WatchlistEntryResponse.From(result.Entry!));
         })
-        .WithSummary("Update a watchlist entry's title and status")
+        .WithSummary("Update a watchlist entry")
         .Produces<WatchlistEntryResponse>(StatusCodes.Status200OK)
         .ProducesValidationProblem()
         .Produces(StatusCodes.Status401Unauthorized)
