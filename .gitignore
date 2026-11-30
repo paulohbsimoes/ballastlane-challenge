@@ -500,5 +500,6 @@ $RECYCLE.BIN/
 *.sqlite3-wal
 *.sqlite3-journal
 
-# Frontend build output
+# Frontend build and coverage output
 frontend/dist/
+frontend/coverage/
