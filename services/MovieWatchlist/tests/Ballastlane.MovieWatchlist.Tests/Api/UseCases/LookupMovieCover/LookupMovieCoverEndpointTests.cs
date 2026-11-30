@@ -72,4 +72,24 @@ public sealed class LookupMovieCoverEndpointTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/movies/cover?title=Arrival")).StatusCode);
     }
+
+    [Fact]
+    public async Task Upstream_timeout_returns_504_and_invalid_upstream_response_returns_502()
+    {
+        var handler = new StubHttpMessageHandler((req, _) =>
+        {
+            if (req.RequestUri!.Query.Contains("t=SlowMovie"))
+                throw new TaskCanceledException("Simulated upstream timeout");
+            return Task.FromResult(JsonResponse("server error", HttpStatusCode.InternalServerError));
+        });
+
+        using var factory = new WatchlistFactory(new() { ["Omdb:ApiKey"] = "key" });
+        using var app = factory.WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+            services.ConfigureHttpClientDefaults(http => http.ConfigurePrimaryHttpMessageHandler(() => handler))));
+        using var client = app.CreateClient();
+        client.DefaultRequestHeaders.Authorization = new("Bearer", TestTokens.Create());
+
+        Assert.Equal(HttpStatusCode.BadGateway, (await client.GetAsync("/api/movies/cover?title=BrokenMovie")).StatusCode);
+        Assert.Equal(HttpStatusCode.GatewayTimeout, (await client.GetAsync("/api/movies/cover?title=SlowMovie")).StatusCode);
+    }
 }

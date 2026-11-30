@@ -6,9 +6,12 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Ballastlane.Auth.Domain;
+using Ballastlane.Auth.Infrastructure;
 using Ballastlane.Auth.Infrastructure.Auth;
 using Ballastlane.Auth.Tests.TestSupport;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace Ballastlane.Auth.Tests.Api;
@@ -95,6 +98,13 @@ public sealed class ProgramTests
             authClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", invalidToken);
             Assert.Equal(HttpStatusCode.Unauthorized, (await authClient.GetAsync("/api/auth/me")).StatusCode);
         }
+    }
+
+    [Fact]
+    public void AddInfrastructure_requires_appdb_connection_string()
+    {
+        var emptyConfig = new ConfigurationBuilder().Build();
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddInfrastructure(emptyConfig));
     }
 
     private static string CreateToken(DateTime expiration, string issuer, string audience, string secret, string algorithm = SecurityAlgorithms.HmacSha256)

@@ -94,6 +94,32 @@ public sealed class AddWatchlistEntryUseCaseTests
     }
 
     [Fact]
+    public async Task Maps_overlong_director_and_skips_details_lookup_when_metadata_is_complete()
+    {
+        var entries = new RecordingEntries();
+        var details = new RecordingMovieDetailsProvider
+        {
+            Details = new MovieDetails(2000, "Other Director", "https://example.com/other.jpg")
+        };
+
+        var invalid = await new AddWatchlistEntryUseCase(entries, details)
+            .ExecuteAsync(Guid.NewGuid(), new("Movie", "tt0133093", Director: new string('d', 201)), default);
+        Assert.Null(entries.Added);
+        Assert.Empty(details.RequestedImdbIds);
+        Assert.True(invalid.Errors!.ContainsKey("director"));
+
+        var complete = await new AddWatchlistEntryUseCase(entries, details).ExecuteAsync(
+            Guid.NewGuid(),
+            new("The Matrix", "tt0133093", Year: 1999, Director: "Lana Wachowski", PosterUrl: "https://example.com/matrix.jpg"),
+            default);
+        Assert.Null(complete.Errors);
+        Assert.Empty(details.RequestedImdbIds);
+        Assert.Equal(1999, complete.Entry!.Year);
+        Assert.Equal("Lana Wachowski", complete.Entry.Director);
+        Assert.Equal("https://example.com/matrix.jpg", complete.Entry.PosterUrl);
+    }
+
+    [Fact]
     public async Task Maps_duplicate_without_returning_an_unpersisted_entry()
     {
         var result = await new AddWatchlistEntryUseCase(new RecordingEntries { Duplicate = true })

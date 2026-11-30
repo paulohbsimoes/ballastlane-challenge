@@ -1,6 +1,9 @@
 using Ballastlane.MovieWatchlist.Domain;
+using Ballastlane.MovieWatchlist.Infrastructure;
 using Ballastlane.MovieWatchlist.Infrastructure.Persistence;
 using Microsoft.Data.Sqlite;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace Ballastlane.MovieWatchlist.Tests.Infrastructure.Persistence;
 
@@ -125,11 +128,23 @@ public sealed class SqliteDatabaseTests : IDisposable
 
     [Theory]
     [InlineData("")]
+    [InlineData("InvalidKeyword=123")]
     [InlineData("Data Source=:memory:")]
     [InlineData("Data Source=temporary;Mode=Memory")]
     [InlineData("Data Source=file:shared?mode=memory&cache=shared")]
     public void Configuration_requires_a_file(string connectionString) =>
         Assert.Throws<InvalidOperationException>(() => new SqliteDatabase(connectionString));
+
+    [Fact]
+    public async Task OpenAsync_propagates_failure_and_AddInfrastructure_requires_connection_string()
+    {
+        var missingDirectory = Path.Combine(Path.GetTempPath(), $"missing-{Guid.NewGuid():N}", "watchlist.db");
+        var unreachableDb = new SqliteDatabase($"Data Source={missingDirectory};Mode=ReadOnly");
+        await Assert.ThrowsAsync<SqliteException>(() => unreachableDb.OpenAsync(default));
+
+        var emptyConfig = new ConfigurationBuilder().Build();
+        Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddInfrastructure(emptyConfig));
+    }
 
     private async Task Execute(string sql)
     {

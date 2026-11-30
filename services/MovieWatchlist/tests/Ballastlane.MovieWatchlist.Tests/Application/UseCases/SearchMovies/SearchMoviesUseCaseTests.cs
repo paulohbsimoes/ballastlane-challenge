@@ -115,6 +115,16 @@ public sealed class SearchMoviesUseCaseTests
         var fallback = await new SearchMoviesUseCase(provider, unavailableDetails).ExecuteAsync(new("Alice", "1"), default);
         Assert.Null(fallback.Failure);
         Assert.All(fallback.Items!, item => Assert.Null(item.Director));
+
+        var alreadyEnriched = new[]
+        {
+            new MovieSearchItem("Arrival", "tt2543164", 2016, "https://example.com/arrival.jpg", "Denis Villeneuve")
+        };
+        var enrichedProvider = new RecordingMovieSearchProvider { Response = MovieSearchResult.Success(alreadyEnriched, 1) };
+        var skippedDetails = new RecordingMovieDetailsProvider { Details = new MovieDetails(2000, "Other", null) };
+        var preserved = await new SearchMoviesUseCase(enrichedProvider, skippedDetails).ExecuteAsync(new("Arrival", "1"), default);
+        Assert.Empty(skippedDetails.RequestedImdbIds);
+        Assert.Equal("Denis Villeneuve", Assert.Single(preserved.Items!).Director);
     }
 
     [Fact]

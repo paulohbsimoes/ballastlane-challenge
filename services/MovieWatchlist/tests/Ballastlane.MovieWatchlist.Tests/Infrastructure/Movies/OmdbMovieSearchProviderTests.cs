@@ -397,4 +397,93 @@ public sealed class OmdbMovieSearchProviderTests
         var rateLimited = await provider.LookupByTitleAsync("Quota", null, default);
         Assert.Equal(MovieSearchFailure.ServiceUnavailable, rateLimited.Failure);
     }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task Title_cover_lookup_skips_request_when_api_key_missing(string? apiKey)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => throw new InvalidOperationException("Must not send"));
+        var provider = CreateProvider(handler, apiKey: apiKey);
+
+        var result = await provider.LookupByTitleAsync("Arrival", 2016, default);
+
+        Assert.Equal(MovieSearchFailure.ServiceUnavailable, result.Failure);
+        Assert.Empty(handler.Requests);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.TooManyRequests, "{}", MovieSearchFailure.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.Unauthorized, """{"Response":"False","Error":"Invalid API key!"}""", MovieSearchFailure.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.Forbidden, """{"Response":"False","Error":"Access denied"}""", MovieSearchFailure.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.InternalServerError, "server error", MovieSearchFailure.BadGateway)]
+    [InlineData(HttpStatusCode.OK, "{broken json", MovieSearchFailure.BadGateway)]
+    [InlineData(HttpStatusCode.OK, "[]", MovieSearchFailure.BadGateway)]
+    [InlineData(HttpStatusCode.OK, "{}", MovieSearchFailure.BadGateway)]
+    [InlineData(HttpStatusCode.OK, """{"Response":"Maybe"}""", MovieSearchFailure.BadGateway)]
+    [InlineData(HttpStatusCode.OK, """{"Response":"False","Error":"   "}""", MovieSearchFailure.BadGateway)]
+    [InlineData(HttpStatusCode.OK, """{"Response":"False","Error":"Unexpected upstream error"}""", MovieSearchFailure.BadGateway)]
+    public async Task Title_cover_lookup_maps_http_and_payload_errors(HttpStatusCode status, string body, MovieSearchFailure expected)
+    {
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse(body, status)));
+        var provider = CreateProvider(handler);
+
+        var result = await provider.LookupByTitleAsync("Arrival", null, default);
+
+        Assert.Equal(expected, result.Failure);
+        Assert.Null(result.Details);
+    }
+
+    [Fact]
+    public async Task Title_cover_lookup_handles_network_timeout_and_caller_cancellation()
+    {
+        var networkProvider = CreateProvider(new StubHttpMessageHandler((_, _) => throw new HttpRequestException("Network failure")));
+        Assert.Equal(MovieSearchFailure.BadGateway, (await networkProvider.LookupByTitleAsync("Arrival", null, default)).Failure);
+
+        var slowHandler = new StubHttpMessageHandler(async (_, ct) =>
+        {
+            await Task.Delay(TimeSpan.FromSeconds(30), ct);
+            return JsonResponse("{}");
+        });
+        var timeoutProvider = CreateProvider(slowHandler, timeout: TimeSpan.FromMilliseconds(50));
+        Assert.Equal(MovieSearchFailure.Timeout, (await timeoutProvider.LookupByTitleAsync("Arrival", null, default)).Failure);
+
+        var cancelProvider = CreateProvider(slowHandler, timeout: TimeSpan.FromSeconds(10));
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(30));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => cancelProvider.LookupByTitleAsync("Arrival", null, cts.Token));
+    }
+
+    [Fact]
+    public async Task Details_lookup_handles_network_exception_and_invalid_optional_fields()
+    {
+        var networkProvider = CreateProvider(new StubHttpMessageHandler((_, _) => throw new HttpRequestException("Network failure")));
+        Assert.Null(await networkProvider.GetByImdbIdAsync("tt0133093", default));
+
+        var overlongDirector = new string('D', 201);
+        var handler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse($$"""
+            {
+              "Response": "True",
+              "Title": "Edge Case",
+              "Year": "1800",
+              "Director": "{{overlongDirector}}",
+              "Poster": "not-a-valid-url"
+            }
+            """)));
+        var provider = CreateProvider(handler);
+
+        var details = await provider.GetByImdbIdAsync("tt0133093", default);
+        Assert.Equal(new MovieDetails(null, null, null), details);
+
+        var shortYearHandler = new StubHttpMessageHandler((_, _) => Task.FromResult(JsonResponse("""
+            {
+              "Response": "True",
+              "Title": "Short Year",
+              "Year": "99",
+              "Director": 123
+            }
+            """)));
+        var shortYearDetails = await CreateProvider(shortYearHandler).GetByImdbIdAsync("tt0133093", default);
+        Assert.Equal(new MovieDetails(null, null, null), shortYearDetails);
+    }
 }

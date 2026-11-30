@@ -1,9 +1,13 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
 using Ballastlane.Auth.Tests.TestSupport;
 using Microsoft.Data.Sqlite;
+using Microsoft.IdentityModel.Tokens;
 
 namespace Ballastlane.Auth.Tests.Api.UseCases.GetCurrentUser;
 
@@ -48,6 +52,24 @@ public sealed class GetCurrentUserEndpointTests
             command.CommandText = "DELETE FROM Users";
             await command.ExecuteNonQueryAsync();
         }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Rejects_validly_signed_token_with_non_guid_subject_claim()
+    {
+        using var factory = new AuthFactory();
+        var client = factory.CreateClient();
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes("test-signing-secret-longer-than-32-bytes"));
+        var jwt = new JwtSecurityToken(
+            "test-issuer",
+            "test-audience",
+            [new Claim("sub", "not-a-guid"), new Claim("email", "person@example.com")],
+            DateTime.UtcNow.AddMinutes(-1),
+            DateTime.UtcNow.AddMinutes(5),
+            new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(jwt));
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
     }

@@ -42,6 +42,20 @@ public sealed class UpdateWatchlistEntryUseCaseTests
     }
 
     [Fact]
+    public async Task Maps_overlong_director_without_calling_repository()
+    {
+        var entries = new RecordingEntries();
+
+        var result = await new UpdateWatchlistEntryUseCase(entries).ExecuteAsync(
+            Guid.NewGuid(), Guid.NewGuid(), new("Movie", "watched", Director: new string('d', 201)), default);
+
+        Assert.Null(entries.Updated);
+        Assert.Null(result.Entry);
+        Assert.False(result.NotFound);
+        Assert.True(result.Errors!.ContainsKey("director"));
+    }
+
+    [Fact]
     public async Task Reports_both_title_and_status_errors_together()
     {
         var entries = new RecordingEntries();
