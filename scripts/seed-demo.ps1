@@ -84,6 +84,7 @@ foreach ($movie in $seedMovies) {
             status = $movie.status
             year = $match.year
             director = $match.director
+            posterUrl = $match.posterUrl
         } | ConvertTo-Json -Compress
 
         Invoke-RestMethod -Method Put -Uri "$watchlistBase/api/watchlist/$($match.id)" -Headers $headers -ContentType "application/json" -Body $updateBody | Out-Null
