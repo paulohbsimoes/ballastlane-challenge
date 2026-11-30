@@ -29,13 +29,17 @@ function parsePort(raw?: string): number {
 }
 
 function parseBool(raw: string | undefined, defaultValue: boolean): boolean {
-  if (raw === undefined) return defaultValue;
-  return raw.toLowerCase() === 'true' || raw === '1';
+  const trimmed = raw?.trim();
+  if (!trimmed) return defaultValue;
+  return trimmed.toLowerCase() === 'true' || trimmed === '1';
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
-  const nodeEnv = parseNodeEnv(env.NODE_ENV);
-  const jwtSecret = env.JWT_SECRET?.trim() || DEV_JWT_SECRET;
+export function loadConfig(
+  env: NodeJS.ProcessEnv = process.env,
+  overrides: Partial<AppConfig> = {},
+): AppConfig {
+  const nodeEnv = overrides.nodeEnv ?? parseNodeEnv(env.NODE_ENV);
+  const jwtSecret = (overrides.jwtSecret ?? env.JWT_SECRET)?.trim() || DEV_JWT_SECRET;
   const isDefaultJwtSecret = jwtSecret === DEV_JWT_SECRET;
 
   if (nodeEnv === 'production' && (isDefaultJwtSecret || jwtSecret.length < 16)) {
@@ -46,11 +50,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   return {
     nodeEnv,
-    port: parsePort(env.PORT),
-    dbPath: env.DB_PATH?.trim() || './data/tasks.sqlite',
+    port: overrides.port ?? parsePort(env.PORT),
+    dbPath: overrides.dbPath ?? (env.DB_PATH?.trim() || './data/tasks.sqlite'),
     jwtSecret,
-    jwtExpiresIn: env.JWT_EXPIRES_IN?.trim() || '24h',
-    seedDemoData: parseBool(env.SEED_DEMO_DATA, nodeEnv !== 'test'),
+    jwtExpiresIn: (overrides.jwtExpiresIn ?? env.JWT_EXPIRES_IN)?.trim() || '24h',
+    seedDemoData: overrides.seedDemoData ?? parseBool(env.SEED_DEMO_DATA, nodeEnv === 'development'),
     isDefaultJwtSecret,
   };
 }

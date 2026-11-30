@@ -20,6 +20,7 @@ describe('Static Alpine.js UI serving', () => {
     expect(html.status).toBe(200);
     expect(html.headers['content-type']).toContain('text/html');
     expect(html.text).toContain('x-data="taskApp()"');
+    expect(html.text).not.toContain('x-init="init()"');
     expect(html.text).toContain('/vendor/alpine.min.js');
     expect(html.headers['content-security-policy']).toContain("'unsafe-eval'");
 

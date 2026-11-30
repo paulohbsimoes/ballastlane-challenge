@@ -219,5 +219,13 @@ describe('Tasks API integration', () => {
       .send('{bad json');
     expect(badJson.status).toBe(400);
     expect(badJson.body.error.code).toBe('INVALID_JSON');
+
+    // Oversized JSON payload (>16kb)
+    const tooLarge = await request(composed.app)
+      .post('/api/tasks')
+      .set('Authorization', `Bearer ${aliceToken}`)
+      .send({ title: 'Oversized', description: 'x'.repeat(20 * 1024) });
+    expect(tooLarge.status).toBe(413);
+    expect(tooLarge.body.error.code).toBe('PAYLOAD_TOO_LARGE');
   });
 });

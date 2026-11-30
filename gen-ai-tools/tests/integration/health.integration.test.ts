@@ -23,4 +23,21 @@ describe('Health integration', () => {
     expect(missing.status).toBe(404);
     expect(missing.body.error.code).toBe('NOT_FOUND');
   });
+
+  it('rejects invalid production config overrides in createApp', async () => {
+    await expect(
+      createApp({ config: { dbPath: ':memory:', nodeEnv: 'production' } }),
+    ).rejects.toThrow(/JWT_SECRET/);
+  });
+
+  it('makes composed.close() idempotent when called multiple times', async () => {
+    composed = await createApp({
+      config: { dbPath: ':memory:', seedDemoData: false, nodeEnv: 'test' },
+    });
+
+    expect(() => {
+      composed!.close();
+      composed!.close();
+    }).not.toThrow();
+  });
 });

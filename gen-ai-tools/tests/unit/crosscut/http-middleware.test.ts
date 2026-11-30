@@ -91,6 +91,18 @@ describe('HTTP crosscut middleware', () => {
     expect(badJson.status).toBe(400);
     expect(badJson.body.error.code).toBe('INVALID_JSON');
 
+    // Payload too large (>16kb)
+    const oversized = await request(app)
+      .post('/api/validate')
+      .send({ title: 'a'.repeat(20 * 1024) });
+    expect(oversized.status).toBe(413);
+    expect(oversized.body).toEqual({
+      error: {
+        code: 'PAYLOAD_TOO_LARGE',
+        message: 'Request body exceeds 16kb limit',
+      },
+    });
+
     // Domain errors
     const conflict = await request(app).get('/api/conflict');
     expect(conflict.status).toBe(409);

@@ -43,7 +43,7 @@ Use both accounts to verify task CRUD and per-user ownership isolation.
 | `DB_PATH` | `./data/tasks.sqlite` | SQLite database file path (or `:memory:`) |
 | `JWT_SECRET` | Dev fallback | Required (min 16 chars, non-default) when `NODE_ENV=production` |
 | `JWT_EXPIRES_IN` | `24h` | JWT expiry duration |
-| `SEED_DEMO_DATA` | `true` (`false` in `test`) | Idempotently seed demo users & tasks on startup |
+| `SEED_DEMO_DATA` | `true` (`false` in `test` and `production`) | Idempotently seed demo users & tasks on startup |
 
 ## Architecture
 

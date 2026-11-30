@@ -6,15 +6,33 @@ import { SystemClock } from '../../../src/crosscut/system/system-clock.js';
 import { UuidGenerator } from '../../../src/crosscut/system/uuid-generator.js';
 
 describe('loadConfig', () => {
-  it('returns safe development defaults and disables seeding in test env', () => {
+  it('returns safe development defaults and disables seeding in test and production envs by default', () => {
     const dev = loadConfig({ NODE_ENV: 'development' });
     expect(dev.port).toBe(3000);
     expect(dev.dbPath).toBe('./data/tasks.sqlite');
     expect(dev.jwtSecret).toBe(DEV_JWT_SECRET);
+    expect(dev.isDefaultJwtSecret).toBe(true);
     expect(dev.seedDemoData).toBe(true);
+
+    const devBlankSeed = loadConfig({ NODE_ENV: 'development', SEED_DEMO_DATA: '   ' });
+    expect(devBlankSeed.seedDemoData).toBe(true);
 
     const test = loadConfig({ NODE_ENV: 'test' });
     expect(test.seedDemoData).toBe(false);
+
+    const prod = loadConfig({
+      NODE_ENV: 'production',
+      JWT_SECRET: 'super-secure-production-secret-key',
+    });
+    expect(prod.seedDemoData).toBe(false);
+    expect(prod.isDefaultJwtSecret).toBe(false);
+
+    const prodExplicitSeed = loadConfig({
+      NODE_ENV: 'production',
+      JWT_SECRET: 'super-secure-production-secret-key',
+      SEED_DEMO_DATA: 'true',
+    });
+    expect(prodExplicitSeed.seedDemoData).toBe(true);
   });
 
   it('throws in production when JWT_SECRET is missing, short, or equal to dev default', () => {
@@ -31,6 +49,24 @@ describe('loadConfig', () => {
     });
     expect(prod.port).toBe(8080);
     expect(prod.jwtSecret).toBe('super-secure-production-secret-key');
+  });
+
+  it('validates merged env and overrides and recomputes isDefaultJwtSecret', () => {
+    expect(() => loadConfig({}, { nodeEnv: 'production' })).toThrow(/JWT_SECRET/);
+
+    const mergedProd = loadConfig(
+      { NODE_ENV: 'production' },
+      { jwtSecret: 'super-secure-production-secret-key' },
+    );
+    expect(mergedProd.nodeEnv).toBe('production');
+    expect(mergedProd.isDefaultJwtSecret).toBe(false);
+    expect(mergedProd.seedDemoData).toBe(false);
+
+    const overriddenToDevSecret = loadConfig(
+      { NODE_ENV: 'development', JWT_SECRET: 'custom-secret-key-123456' },
+      { jwtSecret: DEV_JWT_SECRET },
+    );
+    expect(overriddenToDevSecret.isDefaultJwtSecret).toBe(true);
   });
 });
 

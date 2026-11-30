@@ -245,7 +245,7 @@ CREATE INDEX IF NOT EXISTS idx_tasks_user_due_date ON tasks(user_id, due_date);
     - `due_date_asc`: `ORDER BY (due_date IS NULL) ASC, due_date ASC, created_at DESC` (tasks without due dates always sort last)
     - `due_date_desc`: `ORDER BY (due_date IS NULL) ASC, due_date DESC, created_at DESC` (tasks without due dates always sort last)
 - **Seeding (`seed.ts`):**
-  - Runs idempotently on startup when `SEED_DEMO_DATA=true` (default `true` in development, `false` when `NODE_ENV=test`).
+  - Runs idempotently on startup when `SEED_DEMO_DATA=true` (default `true` in development, `false` when `NODE_ENV=test` or `NODE_ENV=production`).
   - Seeds two demo accounts if they do not already exist:
     - `alice@example.com` / `password123` (3 starter tasks across `todo`, `in_progress`, `done`, including one overdue and one upcoming due date)
     - `bob@example.com` / `password123` (2 starter tasks)
@@ -344,7 +344,7 @@ Unexpected `500` errors log details server-side and return only a generic messag
 | `DB_PATH` | `./data/tasks.sqlite` | SQLite file path (parent directory created automatically) or `:memory:` |
 | `JWT_SECRET` | `'dev-only-change-me-in-production'` | Logs startup warning if default is used; **throws on startup if unset, shorter than 16 chars, or equal to the dev default when `NODE_ENV=production`** |
 | `JWT_EXPIRES_IN` | `24h` | JWT expiry duration |
-| `SEED_DEMO_DATA` | `true` (`false` in `test`) | Controls idempotent demo seeding on startup |
+| `SEED_DEMO_DATA` | `true` (`false` in `test` and `production`) | Controls idempotent demo seeding on startup |
 
 ---
 

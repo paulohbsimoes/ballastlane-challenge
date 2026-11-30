@@ -43,86 +43,91 @@ export interface ComposedApp {
 }
 
 export async function createApp(options: CreateAppOptions = {}): Promise<ComposedApp> {
-  const config: AppConfig = {
-    ...loadConfig(),
-    ...options.config,
-  };
+  const config = loadConfig(process.env, options.config);
 
   const db = openDatabase(config.dbPath);
 
-  // Outer adapters
-  const userRepository = new SqliteUserRepository(db);
-  const taskRepository = new SqliteTaskRepository(db);
-  const passwordHasher = new ScryptPasswordHasher();
-  const tokenService = new JwtTokenService(config.jwtSecret, config.jwtExpiresIn);
-  const clock = new SystemClock();
-  const idGenerator = new UuidGenerator();
+  try {
+    // Outer adapters
+    const userRepository = new SqliteUserRepository(db);
+    const taskRepository = new SqliteTaskRepository(db);
+    const passwordHasher = new ScryptPasswordHasher();
+    const tokenService = new JwtTokenService(config.jwtSecret, config.jwtExpiresIn);
+    const clock = new SystemClock();
+    const idGenerator = new UuidGenerator();
 
-  if (config.seedDemoData) {
-    await seedDemoData({
+    if (config.seedDemoData) {
+      await seedDemoData({
+        userRepository,
+        taskRepository,
+        passwordHasher,
+        idGenerator,
+        clock,
+      });
+    }
+
+    // Use cases
+    const registerUserUseCase = new RegisterUserUseCase({
       userRepository,
-      taskRepository,
       passwordHasher,
+      tokenService,
       idGenerator,
       clock,
     });
+    const loginUserUseCase = new LoginUserUseCase({
+      userRepository,
+      passwordHasher,
+      tokenService,
+    });
+    const getCurrentUserUseCase = new GetCurrentUserUseCase({ userRepository });
+
+    const createTaskUseCase = new CreateTaskUseCase({ taskRepository, idGenerator, clock });
+    const listTasksUseCase = new ListTasksUseCase({ taskRepository });
+    const getTaskUseCase = new GetTaskUseCase({ taskRepository });
+    const updateTaskUseCase = new UpdateTaskUseCase({ taskRepository, clock });
+    const deleteTaskUseCase = new DeleteTaskUseCase({ taskRepository });
+
+    // HTTP delivery adapter
+    const app = createHttpApp();
+    const authMiddleware = createAuthMiddleware(tokenService, userRepository);
+
+    registerUserEndpoint(app, registerUserUseCase);
+    loginUserEndpoint(app, loginUserUseCase);
+    getCurrentUserEndpoint(app, authMiddleware, getCurrentUserUseCase);
+
+    createTaskEndpoint(app, authMiddleware, createTaskUseCase);
+    listTasksEndpoint(app, authMiddleware, listTasksUseCase);
+    getTaskEndpoint(app, authMiddleware, getTaskUseCase);
+    updateTaskEndpoint(app, authMiddleware, updateTaskUseCase);
+    deleteTaskEndpoint(app, authMiddleware, deleteTaskUseCase);
+
+    app.use('/api', apiNotFoundHandler);
+
+    // Non-API GET fallback to Alpine.js SPA shell
+    const indexHtmlPath = path.join(PUBLIC_DIR, 'index.html');
+    app.get('/{*splat}', (_req, res, next) => {
+      if (existsSync(indexHtmlPath)) {
+        res.sendFile(indexHtmlPath);
+        return;
+      }
+      next();
+    });
+
+    app.use(errorHandler);
+
+    let closed = false;
+    return {
+      app,
+      db,
+      config,
+      close: () => {
+        if (closed) return;
+        closed = true;
+        db.close();
+      },
+    };
+  } catch (err) {
+    db.close();
+    throw err;
   }
-
-  // Use cases
-  const registerUserUseCase = new RegisterUserUseCase({
-    userRepository,
-    passwordHasher,
-    tokenService,
-    idGenerator,
-    clock,
-  });
-  const loginUserUseCase = new LoginUserUseCase({
-    userRepository,
-    passwordHasher,
-    tokenService,
-  });
-  const getCurrentUserUseCase = new GetCurrentUserUseCase({ userRepository });
-
-  const createTaskUseCase = new CreateTaskUseCase({ taskRepository, idGenerator, clock });
-  const listTasksUseCase = new ListTasksUseCase({ taskRepository });
-  const getTaskUseCase = new GetTaskUseCase({ taskRepository });
-  const updateTaskUseCase = new UpdateTaskUseCase({ taskRepository, clock });
-  const deleteTaskUseCase = new DeleteTaskUseCase({ taskRepository });
-
-  // HTTP delivery adapter
-  const app = createHttpApp();
-  const authMiddleware = createAuthMiddleware(tokenService, userRepository);
-
-  registerUserEndpoint(app, registerUserUseCase);
-  loginUserEndpoint(app, loginUserUseCase);
-  getCurrentUserEndpoint(app, authMiddleware, getCurrentUserUseCase);
-
-  createTaskEndpoint(app, authMiddleware, createTaskUseCase);
-  listTasksEndpoint(app, authMiddleware, listTasksUseCase);
-  getTaskEndpoint(app, authMiddleware, getTaskUseCase);
-  updateTaskEndpoint(app, authMiddleware, updateTaskUseCase);
-  deleteTaskEndpoint(app, authMiddleware, deleteTaskUseCase);
-
-  app.use('/api', apiNotFoundHandler);
-
-  // Non-API GET fallback to Alpine.js SPA shell
-  const indexHtmlPath = path.join(PUBLIC_DIR, 'index.html');
-  app.get('/{*splat}', (_req, res, next) => {
-    if (existsSync(indexHtmlPath)) {
-      res.sendFile(indexHtmlPath);
-      return;
-    }
-    next();
-  });
-
-  app.use(errorHandler);
-
-  return {
-    app,
-    db,
-    config,
-    close: () => {
-      db.close();
-    },
-  };
 }

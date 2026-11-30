@@ -13,7 +13,10 @@ async function main(): Promise<void> {
     console.log(`Task Manager API + UI listening on http://localhost:${config.port}`);
   });
 
+  let shuttingDown = false;
   const shutdown = (): void => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     server.close(() => {
       close();
       process.exit(0);

@@ -179,8 +179,16 @@ window.taskApp = function taskApp() {
         await this.loadTasks();
       } catch (err) {
         if (err.details?.length) {
+          const knownFields = new Set(['title', 'description', 'status', 'due_date']);
+          let hasKnownField = false;
           for (const d of err.details) {
             this.fieldErrors[d.field] = d.message;
+            if (knownFields.has(d.field)) {
+              hasKnownField = true;
+            }
+          }
+          if (!hasKnownField) {
+            this.modalError = err.details[0].message;
           }
         } else {
           this.modalError = err.message;
